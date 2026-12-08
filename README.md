@@ -49,7 +49,7 @@ On top of Nitrox's multiplayer, this fork also has (see `docs/coop` for the deta
 ## What you need before you start
 
 - **Windows 10 or 11, 64 bit.**
-- **Your own copy of Subnautica** (the first game, not Below Zero), installed and up to date. It has been tested on Steam. Nothing from the game is included in this mod.
+- **Your own copy of Subnautica** (the first game, not Below Zero), installed and functioning. This mod is built for 83031. Nothing from the game is included in this mod.
 - **Microsoft .NET Runtime 10 and ASP.NET Core Runtime 10** (x64). Many PCs already have them. If the launcher does not open, install both from [Microsoft's .NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0) (under "Run apps - Runtime", pick the x64 Windows installers).
 
 You do **not** need to install Nitrox: the release is a complete, modified Nitrox with its own launcher, server and game client. You do not need BepInEx or QModManager either. Other mods are not supported in multiplayer, and the launcher warns you if it finds them in the game folder. Do not run the launcher of stock Nitrox at the same time: both patch the same game folder.

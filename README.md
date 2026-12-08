@@ -1,14 +1,33 @@
-# MultiNaughtica
+# Multinaughtica Red Edition (MRE)
 
-A multiplayer (co-op) mod for **Subnautica**, for a few friends playing together. It is a **fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox)** with extra features and changes on top.
+A multiplayer (co-op) mod for **Subnautica**, for a few friends playing together. It is a fork of [MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica), which is itself a **fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, with extra features and changes on top.
 
-> **This is not an official Nitrox release.** It is not made, endorsed or supported by the Nitrox team, and it has nothing to do with Unknown Worlds Entertainment, the makers of Subnautica. If you want stock Nitrox, get it from the [Nitrox project](https://github.com/SubnauticaNitrox/Nitrox).
+The current version is **1.9.0.1 MRE**. Everybody who plays together must use **the same release zip**: the game refuses a server of another build and tells you so.
+
+> **This is not an official Nitrox release.** It is not made, endorsed or supported by the Nitrox team or the MultiNaughtica author, and it has nothing to do with Unknown Worlds Entertainment, the makers of Subnautica. If you want stock Nitrox, get it from the [Nitrox project](https://github.com/SubnauticaNitrox/Nitrox).
 
 **Shared as it is. There is no support, no promise of fixes and no promise to answer issues.** Please read "Things to know" below before you use it.
 
-## What it adds to Nitrox
+## What is new in Red Edition
 
-On top of Nitrox's multiplayer, this fork has (see `docs/coop` for the details of each):
+**Bigger storage (inventory mod).** The player inventory, the Small Locker, the Locker, the escape pod locker, the Cyclops lockers, the Waterproof Locker, the Carry-All, the Seamoth storage and the Prawn Suit storage are all **7 by 30**. The PDA shows 8 rows at a time; a taller grid scrolls with the **mouse wheel** or a **scrollbar** next to it. Other containers (reactors, fridges, planters and so on) keep the game's size.
+
+You can change the size in `%APPDATA%\Nitrox\storage.cfg` (the game writes it the first time it starts):
+
+```
+Width=7
+Height=30
+```
+
+Width can be 1 to 8 and Height 1 to 100; changes take effect the next time the game starts. **All players must use the same values**, or items can go missing from a locker that is full in someone's smaller grid. The details are in `docs/coop/LARGE_STORAGE.md`.
+
+**Steam launch fix (1.9.0.1).** Before this release, the Steam version of Subnautica could fail to start when you pressed **PLAY MULTIPLAYER**. The launcher now always starts `Subnautica.exe` directly instead of asking Steam to start it, so the game opens with the multiplayer patch loaded. Because the game is not started through Steam, Steam extras such as the overlay and Steam Input may not work while you play multiplayer.
+
+**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.1 MRE**. The first three numbers are the Nitrox version it is based on; the last number counts Red Edition releases.
+
+## What MultiNaughtica adds to Nitrox
+
+On top of Nitrox's multiplayer, this fork also has (see `docs/coop` for the details of each):
 
 **Vehicles and the Cyclops** (`docs/coop/VEHICLE_UPGRADES.md`)
 - New vehicle modules: deeper depth modules for the Seamoth, the Prawn Suit and the Cyclops, a Seamoth afterburner, solar chargers, tow hooks, a Seamoth rider bar, and a Cyclops power share that charges nearby vehicles and draws emergency power from a docked one.
@@ -20,7 +39,6 @@ On top of Nitrox's multiplayer, this fork has (see `docs/coop` for the details o
 - Quick ping: look at something and press the middle mouse button, and everybody sees a marker (`docs/coop/QUICK_PING.md`).
 - Buddy oxygen: hold a key next to a teammate who is low on air to share yours (`docs/coop/BUDDY_OXYGEN.md`).
 - Crafting from the lockers of a base or a Cyclops (`docs/coop/CRAFTING.md`).
-- Large storage: the player's inventory, the lockers, the Cyclops and escape pod lockers, the Waterproof Locker, the Carry-All and the Seamoth and Prawn Suit storage are 7 by 30, and scroll in the PDA with the mouse wheel or a scrollbar (`docs/coop/LARGE_STORAGE.md`).
 - A line under every other player's name in the PDA's player list (health, food and water, distance, depth, vehicle), a "Saving..." indicator when the server saves, and a "Clear all" button for the PDA's databank badges.
 
 **Player models and emotes** (`docs/coop/PLAYER_MODELS.md`)
@@ -30,44 +48,24 @@ On top of Nitrox's multiplayer, this fork has (see `docs/coop` for the details o
 
 ## What you need before you start
 
-You have to bring these yourself. The installer cannot get them for you:
-
 - **Windows 10 or 11, 64 bit.**
-- **Your own copy of Subnautica** (the first game, not Below Zero), installed and up to date. It has been tested on Steam. The installer also looks for Epic and GOG copies, but those have not been tested. Nothing from the game is included in this mod.
-- **An internet connection and permission to install software**, if your PC is missing the two Microsoft runtimes listed below. Windows may ask you to allow them.
-- Everybody who plays together must use **the same zip**. The game refuses a server of another build and tells you so.
+- **Your own copy of Subnautica** (the first game, not Below Zero), installed and up to date. It has been tested on Steam. Nothing from the game is included in this mod.
+- **Microsoft .NET Runtime 10 and ASP.NET Core Runtime 10** (x64). Many PCs already have them. If the launcher does not open, install both from [Microsoft's .NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0) (under "Run apps - Runtime", pick the x64 Windows installers).
 
-You do **not** need to install Nitrox: this download is a complete, modified Nitrox with its own launcher, server and game client. You do not need BepInEx or QModManager either. Other mods are not supported in multiplayer, and the launcher warns you if it finds them in the game folder. Do not run the launcher of stock Nitrox at the same time: both patch the same game folder.
-
-## What the installer puts on your PC
-
-`Install.cmd` does the following and shows each step as it goes:
-
-| What | Where | When | Removed by the uninstaller? |
-|---|---|---|---|
-| **Microsoft .NET Runtime 10** (x64, about 80 MB) | `C:\Program Files\dotnet` | Only if it is missing or too old | No, other programs may need it |
-| **Microsoft ASP.NET Core Runtime 10** (x64, about 30 MB) | `C:\Program Files\dotnet` | Only if it is missing or too old | No, other programs may need it |
-| **MultiNaughtica**, the complete modified Nitrox (about 60 MB) | `%LOCALAPPDATA%\MultiNaughtica`, or a folder you pick | Always | Yes |
-| Shortcuts: **MultiNaughtica** on the desktop and in the Start menu, **Uninstall MultiNaughtica** in the Start menu | Desktop and Start menu | Always | Yes |
-| The folder of your game | Registry, `HKCU\SOFTWARE\Nitrox`, value `PreferredGamePath` | When it finds the game | No |
-| The server address you type | `%APPDATA%\Nitrox\servers` | Only if you type one | No |
-| A log of the install | `%TEMP%\MultiNaughtica-install.log`, with a copy in the program folder | Always | Only the copy |
-
-The runtimes come from `winget` if your PC has it, otherwise straight from Microsoft's download site, checked against the checksum Microsoft publishes. The installer also removes the Windows "downloaded from the internet" mark from the program files it copied.
-
-It does **not** install Subnautica or any player model, and it adds no background service and nothing that starts with Windows. It does not change your game either: the launcher does that, as described below.
-
-**Your game files.** When you press **PLAY MULTIPLAYER**, the launcher copies `NitroxPatcher.dll` into `Subnautica_Data\Managed` and adds a small patch to the game's `Assembly-CSharp.dll`. **SINGLEPLAYER** takes the patch out again and leaves the copied file, which the normal game ignores. The uninstaller does not touch the game folder, so press **SINGLEPLAYER** once before you uninstall, or use Steam's "Verify integrity of game files" afterwards.
-
-**Your worlds and settings** are in `%APPDATA%\Nitrox`, which stock Nitrox uses too. Uninstalling keeps them.
+You do **not** need to install Nitrox: the release is a complete, modified Nitrox with its own launcher, server and game client. You do not need BepInEx or QModManager either. Other mods are not supported in multiplayer, and the launcher warns you if it finds them in the game folder. Do not run the launcher of stock Nitrox at the same time: both patch the same game folder.
 
 ## Install
 
-1. Download the `MultiNaughtica_..._win_x64.zip` file from the [Releases page](https://github.com/Alexander1170/MultiNaughtica/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source and install nothing. Unzip the file anywhere (not into the Subnautica folder, not into `Program Files`).
-2. Double-click **`Install.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. It installs the two runtimes if they are missing or too old, finds Subnautica, sets everything up and asks for the server address your host gave you (Enter skips that).
-3. Start **MultiNaughtica** from your desktop and press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, pick the server and join.
+1. Download the `MultiNaughtica_1.9.0.1_MRE_..._win_x64....zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
+2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it). On Steam you can find it by right-clicking Subnautica in your library, then **Manage**, then **Browse local files**.
+3. Double-click **`Nitrox.Launcher.exe`** in the game folder. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+4. Press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, add or pick your host's server and join.
 
-`docs/coop/INSTALL.md` (also in the zip) has the details for players and for the host, and what to do when something goes wrong. To remove it, press **SINGLEPLAYER** once to take the patch out of the game, then use **Uninstall MultiNaughtica** from the Start menu; your worlds are kept.
+To update, copy the files of the new release over the old ones. Make sure your friends update too.
+
+**What the launcher changes in the game.** When you press **PLAY MULTIPLAYER**, the launcher copies `NitroxPatcher.dll` into `Subnautica_Data\Managed` and adds a small patch to the game's `Assembly-CSharp.dll`. **SINGLEPLAYER** takes the patch out again. To remove the mod, press **SINGLEPLAYER** once, delete the files you copied in, or use Steam's "Verify integrity of game files".
+
+**Your worlds and settings** are in `%APPDATA%\Nitrox`, which stock Nitrox uses too. Removing the mod keeps them.
 
 ## Hosting a game
 
@@ -78,7 +76,7 @@ It does **not** install Subnautica or any player model, and it adds no backgroun
 
 ## Player models
 
-This version ships **no player models**. To use one, put your own `.glb` file (a humanoid with a Mixamo-style skeleton) into `%APPDATA%\Nitrox\models`, then choose it in the game under Options, Nitrox, **Model the others see**. The other players only see it if they have the same file. With no model installed, the list only shows **Default** and there is no emote wheel. `docs/coop/PLAYER_MODELS.md` (also in the zip) explains where to get a model, what the file has to be, the profile file, tuning and emotes. Only use models you have the right to use.
+This version ships **no player models**. To use one, put your own `.glb` file (a humanoid with a Mixamo-style skeleton) into `%APPDATA%\Nitrox\models`, then choose it in the game under Options, Nitrox, **Model the others see**. The other players only see it if they have the same file. With no model installed, the list only shows **Default** and there is no emote wheel. `docs/coop/PLAYER_MODELS.md` (`PLAYER_MODELS.md` in the zip) explains where to get a model, what the file has to be, the profile file, tuning and emotes. Only use models you have the right to use.
 
 ## Things to know
 
@@ -94,6 +92,6 @@ You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` buil
 
 ## Credits and licence
 
-MultiNaughtica is built on **[Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, the open source Subnautica multiplayer mod, and owes everything underneath to the Nitrox team and all of its contributors. Please support them. The changes in this fork are described in `NOTICE.md`.
+Multinaughtica Red Edition is a fork of **[MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica)**, which is built on **[Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, the open source Subnautica multiplayer mod. It owes everything underneath to the Nitrox team and all of its contributors, and to the MultiNaughtica author. Please support them. The changes in this fork are described in `NOTICE.md`.
 
 It uses the same licence as Nitrox: the **GNU General Public License v3** (`LICENSE.txt`). The copyright notices of the original authors are kept as they are. Subnautica is a trademark of Unknown Worlds Entertainment; this project is not affiliated with them.

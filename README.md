@@ -21,9 +21,9 @@ Height=30
 
 Width can be 1 to 8 and Height 1 to 100; changes take effect the next time the game starts. **All players must use the same values**, or items can go missing from a locker that is full in someone's smaller grid. The details are in `docs/coop/LARGE_STORAGE.md`.
 
-**Steam launch fix (1.9.0.1).** Also known as Online-fix. This mod works with games acquired from the high seas, and will not whine about walking the plank. The launcher now always starts `Subnautica.exe` directly instead of asking Steam to start it, so the game opens with the multiplayer patch loaded. Because the game is not started through Steam, Steam extras such as the overlay and Steam Input may not work while you play multiplayer.
+**Steam launch fix (1.9.0.1).** Removed walking the plank for compatibility with portable installations. The launcher now always starts `Subnautica.exe` directly instead of asking Steam to start it, so the game opens with the multiplayer patch loaded. Because the game is not started through Steam, Steam extras such as the overlay and Steam Input may not work while you play multiplayer.
 
-**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.1 MRE**. The first three numbers are the Nitrox version it is based on; the last number counts Red Edition releases.
+**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.1 MRE** to reflect Red Edition changes. To be updated if/when Nitrox updates.
 
 ## What MultiNaughtica adds to Nitrox
 

@@ -28,15 +28,17 @@ public static class StorageSizeRules
 
     public const string FILE_NAME = "storage.cfg";
 
-    public const string DEFAULT_FILE_TEXT =
-        "# MultiNaughtica large storage (docs/coop/LARGE_STORAGE.md)\n" +
-        "# The size of the player's inventory, the lockers, the Carry-All, the Waterproof Locker, the escape pod locker,\n" +
-        "# the Cyclops lockers, the Seamoth storage modules and the Prawn Suit storage.\n" +
-        "# EVERY player of a server must use the same numbers, or items can go missing for the players with the smaller grid.\n" +
-        "# Width: 1 to 8 columns. Height: 1 to 100 rows (more than 8 rows scroll with the mouse wheel or the scrollbar).\n" +
-        "# Changes take effect the next time the game starts.\n" +
-        "Width=7\n" +
-        "Height=30\n";
+    public const string DEFAULT_FILE_TEXT = """
+        # MultiNaughtica large storage (docs/coop/LARGE_STORAGE.md)
+        # The size of the player's inventory, the lockers, the Carry-All, the Waterproof Locker, the escape pod locker,
+        # the Cyclops lockers, the Seamoth storage modules and the Prawn Suit storage.
+        # EVERY player of a server must use the same numbers, or items can go missing for the players with the smaller grid.
+        # Width: 1 to 8 columns. Height: 1 to 100 rows (more than 8 rows scroll with the mouse wheel or the scrollbar).
+        # Changes take effect the next time the game starts.
+        Width=7
+        Height=30
+
+        """;
 
     /// <summary>Reads <c>Width=</c> and <c>Height=</c> from the text of <c>storage.cfg</c>. A missing, unreadable or out-of-range value keeps its default (out of range is clamped); every problem is reported.</summary>
     public static (int Width, int Height) Parse(string? text, ICollection<string>? messages = null)

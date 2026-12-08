@@ -57,8 +57,8 @@
                                                     <Setter Property="FontSize" Value="10" />
                                                 </Style>
                                             </StackPanel.Styles>
-                                            <TextBlock Foreground="{DynamicResource BrandSubText}" Text="PLAY NITROX" />
-                                            <TextBlock Text="{Binding Version, FallbackValue='PHASE x.x.x.x'}" />
+                                            <TextBlock Foreground="{DynamicResource BrandSubText}" Text="PLAY MULTINAUGHTICA RED EDITION" />
+                                            <TextBlock Text="{Binding Version, FallbackValue='x.x.x.x MRE'}" />
                                         </StackPanel>
                                         <controls:RecolorImage
                                             Width="19"

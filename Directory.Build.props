@@ -9,6 +9,10 @@
         <Version>1.9.0.0</Version>
         <!-- The number of this build of the co-op fork. It is part of the connection key (CoopProtocol) and of the zip name: raise it for every zip that is handed out -->
         <CoopBuild>18</CoopBuild>
+        <!-- The version of Multinaughtica Red Edition (MRE) that players see: "1.9.0.1 MRE". The first three numbers are the Nitrox version this fork is based on (1.9.0),
+             the last one counts the MRE releases on that base (1, 2, 3...). Raise the last number for every release you hand out, together with CoopBuild above.
+             <Version> stays the upstream Nitrox version on purpose. -->
+        <MreVersion>1.9.0.1</MreVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Prefer32Bit>false</Prefer32Bit>
         <DebugType>embedded</DebugType>

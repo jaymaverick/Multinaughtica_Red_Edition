@@ -47,7 +47,7 @@ internal partial class LaunchGameViewModel(DialogService dialogService, ServerSe
         AssetHelper.GetAssetFromStream("/Assets/Images/gallery/image-4.png", static stream => new Bitmap(stream))
     ];
 
-    public string Version => $"{NitroxEnvironment.ReleasePhase} {NitroxEnvironment.CoopVersion}";
+    public string Version => NitroxEnvironment.DisplayVersion;
 
     internal override async Task ViewContentLoadAsync(CancellationToken cancellationToken = default)
     {

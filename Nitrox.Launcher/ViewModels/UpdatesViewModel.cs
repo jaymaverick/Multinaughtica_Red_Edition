@@ -61,8 +61,8 @@ internal partial class UpdatesViewModel(NitroxWebsiteApiService nitroxWebsiteApi
             // The co-op fork has no official releases to compare with, and the updater would replace this installation by stock Nitrox, which cannot play with it
             NewUpdateAvailable = false;
             UsingOfficialVersion = true;
-            Version = NitroxEnvironment.CoopVersion;
-            OfficialVersion = NitroxEnvironment.CoopVersion;
+            Version = NitroxEnvironment.DisplayVersion;
+            OfficialVersion = NitroxEnvironment.DisplayVersion;
             return false;
         }
 

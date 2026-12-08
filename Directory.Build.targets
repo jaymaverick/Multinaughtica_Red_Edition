@@ -52,6 +52,10 @@
                 <_Parameter2>$(CoopBuild)</_Parameter2>
             </AssemblyAttribute>
             <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>MreVersion</_Parameter1>
+                <_Parameter2>$(MreVersion)</_Parameter2>
+            </AssemblyAttribute>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
                 <_Parameter1>GameMinimumVersion</_Parameter1>
                 <_Parameter2>$(GameMinimumVersion)</_Parameter2>
             </AssemblyAttribute>

@@ -32,15 +32,36 @@ public static class NitroxEnvironment
     /// </summary>
     public static string CoopVersion => IsCoopBuild ? $"{Version}-coop.{CoopBuild}" : Version.ToString();
 
+    /// <summary>
+    ///     The full name of this fork, shown where the launcher and the game name the software.
+    /// </summary>
+    public const string FORK_NAME = "Multinaughtica Red Edition";
+
+    /// <summary>
+    ///     The short name of this fork.
+    /// </summary>
+    public const string FORK_SHORT_NAME = "MRE";
+
+    /// <summary>
+    ///     The release version of this fork (the <c>MreVersion</c> property of Directory.Build.props, e.g. <c>1.9.0.1</c>), or an empty text for a build without it.
+    /// </summary>
+    public static string MreVersion => ExecutingAssembly.GetMetaData(nameof(MreVersion)) ?? "";
+
+    /// <summary>
+    ///     The version as the players read it: <c>1.9.0.1 MRE</c>. Only for display: the check between players and server uses <see cref="CoopVersion" />.
+    /// </summary>
+    public static string DisplayVersion => MreVersion.Length > 0 ? $"{MreVersion} {FORK_SHORT_NAME}" : CoopVersion;
+
+    /// <summary>
+    ///     The version with the details needed to tell two builds apart: <c>1.9.0.1 MRE (build 18, dac93a8)</c>.
+    /// </summary>
     public static string VersionInfo
     {
         get
         {
-            if (IsReleaseMode)
-            {
-                return $"{ReleasePhase} V{CoopVersion} {GitShortHash}";
-            }
-            return $"{ReleasePhase} {GitShortHash}";
+            string build = IsCoopBuild ? $"build {CoopBuild}, " : "";
+            string phase = IsReleaseMode ? "" : $"{ReleasePhase}, ";
+            return $"{DisplayVersion} ({phase}{build}{GitShortHash})";
         }
     }
 

@@ -20,6 +20,7 @@ On top of Nitrox's multiplayer, this fork has (see `docs/coop` for the details o
 - Quick ping: look at something and press the middle mouse button, and everybody sees a marker (`docs/coop/QUICK_PING.md`).
 - Buddy oxygen: hold a key next to a teammate who is low on air to share yours (`docs/coop/BUDDY_OXYGEN.md`).
 - Crafting from the lockers of a base or a Cyclops (`docs/coop/CRAFTING.md`).
+- Large storage: the player's inventory, the lockers, the Cyclops and escape pod lockers, the Waterproof Locker, the Carry-All and the Seamoth and Prawn Suit storage are 7 by 30, and scroll in the PDA with the mouse wheel or a scrollbar (`docs/coop/LARGE_STORAGE.md`).
 - A line under every other player's name in the PDA's player list (health, food and water, distance, depth, vehicle), a "Saving..." indicator when the server saves, and a "Clear all" button for the PDA's databank badges.
 
 **Player models and emotes** (`docs/coop/PLAYER_MODELS.md`)

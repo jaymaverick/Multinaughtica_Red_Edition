@@ -119,7 +119,7 @@ public class RemotePlayer : INitroxPlayer
 
         Transform inventoryTransform = new GameObject("Inventory").transform;
         inventoryTransform.SetParent(Body.transform);
-        Inventory = new ItemsContainer(6, 8, inventoryTransform, $"NitroxInventoryStorage_{PlayerName}", null);
+        Inventory = new ItemsContainer(LargeStorage.Width, LargeStorage.Height, inventoryTransform, $"NitroxInventoryStorage_{PlayerName}", null);
 
         ItemAttachPoint = PlayerModel.transform.Find(PlayerEquipmentConstants.ITEM_ATTACH_POINT_GAME_OBJECT_NAME);
 

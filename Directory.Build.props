@@ -8,7 +8,7 @@
         <LangVersion>14</LangVersion>
         <Version>1.9.0.0</Version>
         <!-- The number of this build of the co-op fork. It is part of the connection key (CoopProtocol) and of the zip name: raise it for every zip that is handed out -->
-        <CoopBuild>17</CoopBuild>
+        <CoopBuild>18</CoopBuild>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Prefer32Bit>false</Prefer32Bit>
         <DebugType>embedded</DebugType>

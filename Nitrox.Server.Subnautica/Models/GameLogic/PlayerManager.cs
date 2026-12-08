@@ -126,7 +126,30 @@ internal sealed partial class PlayerManager(SessionManager sessionManager, BanSe
 
         reservations.Add(session.Id, playerContext);
 
-        return new MultiplayerSessionReservation(sessionId);
+        (int storageWidth, int storageHeight) = StorageSizeForJoiningPlayer(options.Value);
+        return new MultiplayerSessionReservation(sessionId, storageWidth: storageWidth, storageHeight: storageHeight);
+    }
+
+    private bool storageSizeReported;
+
+    /// <summary>
+    ///     The size of the large storage grid that every joining player gets (docs/coop/LARGE_STORAGE.md): the options <c>StorageWidth</c> and <c>StorageHeight</c>, clamped to the limits.
+    ///     The log says it once per server run, not once per joining player.
+    /// </summary>
+    private (int Width, int Height) StorageSizeForJoiningPlayer(SubnauticaServerOptions serverOptions)
+    {
+        List<string> messages = [];
+        (int Width, int Height) size = StorageSizeRules.Clamp(serverOptions.StorageWidth, serverOptions.StorageHeight, messages);
+        if (!storageSizeReported)
+        {
+            storageSizeReported = true;
+            foreach (string message in messages)
+            {
+                logger.ZLogWarning($"{message}");
+            }
+            logger.ZLogInformation($"Players get large storage of {size.Width}x{size.Height}");
+        }
+        return size;
     }
 
     /// <summary>

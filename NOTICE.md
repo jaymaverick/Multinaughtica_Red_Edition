@@ -9,7 +9,7 @@ Nitrox is free software released under the GNU General Public License, version 3
 | Original program | Nitrox, https://github.com/SubnauticaNitrox/Nitrox |
 | Based on | commit `7815b4e413aa690041ebf92210447fe1c95a21f8` of the `master` branch of Nitrox ("Add server loading progress display in launcher (#2593)", 2026-09-28) |
 | Modified | between 2026-09-28 and 2026-11-02 |
-| This version | Multinaughtica Red Edition 1.9.0.1 MRE, build 18 of the fork (`MreVersion` and `CoopBuild` in `Directory.Build.props`, internal version `1.9.0.0-coop.18`) |
+| This version | Multinaughtica Red Edition 1.9.0.2 MRE, build 19 of the fork (`MreVersion` and `CoopBuild` in `Directory.Build.props`, internal version `1.9.0.0-coop.19`) |
 
 ## What was changed, in broad terms
 

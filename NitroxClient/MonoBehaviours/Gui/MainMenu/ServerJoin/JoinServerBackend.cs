@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using NitroxClient.Communication.Abstract;
 using NitroxClient.Communication.Exceptions;
 using NitroxClient.Communication.MultiplayerSession;
+using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.PlayerLogic.PlayerPreferences;
 using NitroxClient.MonoBehaviours.Gui.InGame;
 using NitroxClient.MonoBehaviours.Gui.MainMenu.ServersList;
@@ -73,6 +74,8 @@ public static class JoinServerBackend
                 Log.InGame(Language.main.Get("Nitrox_LaunchGame"));
                 multiplayerSession.ConnectionStateChanged -= SessionConnectionStateChangedHandler;
                 preferencesManager.Save();
+                // Before the game makes the inventory and the lockers: every player of the server gets the server's grid (docs/coop/LARGE_STORAGE.md)
+                LargeStorage.UseServerSize(multiplayerSession.Reservation.StorageWidth, multiplayerSession.Reservation.StorageHeight);
                 StartGame();
                 break;
 

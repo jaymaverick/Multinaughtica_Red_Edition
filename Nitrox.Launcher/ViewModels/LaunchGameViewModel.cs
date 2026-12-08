@@ -109,11 +109,6 @@ internal partial class LaunchGameViewModel(DialogService dialogService, ServerSe
                     LauncherNotifier.Warning("Location of Subnautica is unknown. Set the path to it in settings");
                     return false;
                 }
-                if (PirateDetection.HasTriggered)
-                {
-                    LauncherNotifier.Error("Aarrr! Nitrox has walked the plank :(");
-                    return false;
-                }
                 if (GameInspect.WarnIfGameProcessExists(GameInfo.Subnautica) && !keyValueStore.GetIsMultipleGameInstancesAllowed())
                 {
                     return false;
@@ -261,30 +256,6 @@ internal partial class LaunchGameViewModel(DialogService dialogService, ServerSe
 
     private bool ShouldSkipSteam(string args)
     {
-        // Check if Steam overlay is enabled by user setting
-        if (keyValueStore.GetUseBigPictureMode())
-        {
-            return false; // Use Steam if overlay is enabled
-        }
-
-        if (App.InstantLaunch != null)
-        {
-            // Running through Steam is fine if single instance.
-            return App.InstantLaunch is { PlayerNames.Length: > 1 };
-        }
-        if (args.Contains("-vrmode none", StringComparison.OrdinalIgnoreCase))
-        {
-            if (keyValueStore.GetIsMultipleGameInstancesAllowed())
-            {
-                return true;
-            }
-        }
-        else if (args.Contains("-vrmode", StringComparison.OrdinalIgnoreCase))
-        {
-            // VR Mode. Can only work if NOT going through Steam as it will always add '-vrmode none' due to hard coded default Steam "launch option" args. See: https://steamdb.info/app/264710/config/
-            return true;
-        }
-
-        return false; // Default: use Steam unless explicitly disabled for special cases
+        return true; // always start Subnautica.exe directly, never through Steam
     }
 }

@@ -287,6 +287,17 @@ public sealed class Steam : IGamePlatform
                 Arguments = args
             };
         }
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            string hostHomeArg = $"--{NitroxConstants.HOST_HOME_ENV_VAR_NAME.ToLower().Replace('_', '-')}";
+            return new ProcessStartInfo
+            {
+                FileName = gameFilePath,
+                WorkingDirectory = Path.GetDirectoryName(gameFilePath),
+                UseShellExecute = true, // started like a double-click; no custom environment
+                Arguments = $@"--nitrox ""{NitroxUser.LauncherPath}"" {hostHomeArg} ""{NitroxDirectory.HomePath}"" {args}"
+            };
+        }
 
         // Start through game executable. This allows custom args so that VR mode can be on with Nitrox (Subnautica hard codes '-vrmode none' as default launch option and starting game through Steam from command line always uses default launch option).
         // This way allows for multiple instances to run, but also stops some Steam integrations from working (e.g. Steam Input, Steam Overlay).

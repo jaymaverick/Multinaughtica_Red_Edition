@@ -31,8 +31,11 @@ function Say([string]$msg) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm
 $props = [xml](Get-Content -LiteralPath (Join-Path $RepoRoot 'Directory.Build.props') -Raw)
 $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
 $coopBuild = ($props.Project.PropertyGroup | Where-Object { $_.CoopBuild } | Select-Object -First 1).CoopBuild
-if (-not $version -or -not $coopBuild) { throw 'Version / CoopBuild not found in Directory.Build.props' }
+$mreVersion = ($props.Project.PropertyGroup | Where-Object { $_.MreVersion } | Select-Object -First 1).MreVersion
+if (-not $version -or -not $coopBuild -or -not $mreVersion) { throw 'Version / CoopBuild / MreVersion not found in Directory.Build.props' }
 $coopVersion = "$version-coop.$coopBuild"
+# the name players see, e.g. MultiNaughtica_1.9.0.1_MRE_build18
+$releaseName = "MultiNaughtica_${mreVersion}_MRE_build$coopBuild"
 
 Push-Location $RepoRoot
 try {
@@ -45,7 +48,7 @@ finally { Pop-Location }
 if ($dirty.Count -gt 0 -and -not $AllowDirty) {
     throw "The working tree has $($dirty.Count) uncommitted change(s); commit them first or use -AllowDirty (the zip would not match any commit)`n$($dirty -join "`n")"
 }
-Say "Packaging $coopVersion from $branch @ $($commit.Substring(0, 8))$(if ($dirty.Count) { ' (DIRTY)' })"
+Say "Packaging $mreVersion MRE (build $coopBuild, $coopVersion) from $branch @ $($commit.Substring(0, 8))$(if ($dirty.Count) { ' (DIRTY)' })"
 
 # ---- build
 $project = Join-Path $RepoRoot 'Nitrox.Launcher\Nitrox.Launcher.csproj'
@@ -56,7 +59,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 if (-not (Test-Path -LiteralPath $outputDir)) { throw "No build output at $outputDir" }
 
 # ---- stage
-$staging = Join-Path $OutDir "staging\MultiNaughtica_${coopVersion}_$Runtime"
+$staging = Join-Path $OutDir "staging\${releaseName}_$Runtime"
 if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 Say "Copying $outputDir"
@@ -120,7 +123,7 @@ $models = @(Get-ChildItem -LiteralPath $staging -Recurse -File | Where-Object { 
 if ($models.Count -gt 0) { throw "Player models in the build output: $($models.FullName -join ', ')" }
 Say 'Added the notices, INSTALL.md, PLAYER_MODELS.md and the installer files (Install.cmd, install.ps1, Uninstall.cmd, uninstall.ps1)'
 $info = @(
-    "MultiNaughtica (a Nitrox fork for Subnautica), $coopVersion",
+    "Multinaughtica Red Edition $mreVersion MRE, build $coopBuild (a Nitrox fork for Subnautica, $coopVersion)",
     "Built from $branch @ $commit$(if ($dirty.Count) { ' (with uncommitted changes)' })",
     "Packed on $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
     '',
@@ -131,7 +134,7 @@ Set-Content -LiteralPath (Join-Path $staging 'VERSION.txt') -Value $info -Encodi
 
 # ---- zip, upstream layout: the contents of the folder at the root, forward slashes in the entry names
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$zipPath = Join-Path $OutDir "MultiNaughtica_${coopVersion}_$($Runtime -replace '-', '_').zip"
+$zipPath = Join-Path $OutDir "${releaseName}_$($Runtime -replace '-', '_').zip"
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -156,4 +159,4 @@ Set-Content -LiteralPath "$zipPath.sha256" -Value "$hash  $(Split-Path -Leaf $zi
 $sizeMb = [Math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 1)
 Say "Done: $zipPath ($sizeMb MB, $count files)"
 Say "sha256 $hash"
-[pscustomobject]@{ Zip = $zipPath; SizeMB = $sizeMb; Files = $count; Sha256 = $hash; CoopVersion = $coopVersion; Commit = $commit }
+[pscustomobject]@{ Zip = $zipPath; SizeMB = $sizeMb; Files = $count; Sha256 = $hash; MreVersion = $mreVersion; CoopVersion = $coopVersion; Commit = $commit }

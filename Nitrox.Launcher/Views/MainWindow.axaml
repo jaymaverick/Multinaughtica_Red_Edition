@@ -23,10 +23,8 @@
     xmlns:designer="clr-namespace:Nitrox.Launcher.ViewModels.Designer"
     xmlns:core="clr-namespace:Nitrox.Model.Core;assembly=Nitrox.Model">
     <Window.Title>
-        <MultiBinding StringFormat="{}{0} - V{1} ({2})">
-            <Binding Source="{x:Static core:NitroxEnvironment.AppName}" />
-            <Binding Source="{x:Static core:NitroxEnvironment.CoopVersion}" />
-            <Binding Source="{x:Static core:NitroxEnvironment.GitShortHash}" />
+        <MultiBinding StringFormat="Multinaughtica Red Edition - {0}">
+            <Binding Source="{x:Static core:NitroxEnvironment.VersionInfo}" />
         </MultiBinding>
     </Window.Title>
     <Design.DataContext>
@@ -203,7 +201,10 @@
             <!--  Navigation (left side)  -->
             <Border Classes="nav" Grid.Column="0">
                 <Grid RowDefinitions="80,*">
-                    <TextBlock Classes="header">NITROX</TextBlock>
+                    <StackPanel Margin="34 22 0 0" ToolTip.Tip="Multinaughtica Red Edition, based on Nitrox">
+                        <TextBlock Classes="header" Margin="0" FontSize="22">MULTINAUGHTICA</TextBlock>
+                        <TextBlock FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BrandSubText}">RED EDITION</TextBlock>
+                    </StackPanel>
                     <Panel Grid.Row="1">
                         <StackPanel Classes="nav">
                             <TextBlock Classes="subheader">PLAY</TextBlock>

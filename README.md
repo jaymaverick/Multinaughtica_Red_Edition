@@ -90,7 +90,7 @@ This version ships **no player models**. To use one, put your own `.glb` file (a
 
 ## Building from source
 
-You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is build 17 of the fork (`CoopBuild` in `Directory.Build.props`); it is part of the connection key, so two different builds cannot join each other.
+You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is **Multinaughtica Red Edition 1.9.0.1 MRE**, build 18 (`MreVersion` and `CoopBuild` in `Directory.Build.props`). The first three numbers of `MreVersion` are the Nitrox version the fork is based on, the last one counts MRE releases; raise it and `CoopBuild` for every zip you hand out. `CoopBuild` is part of the connection key, so two different builds cannot join each other.
 
 ## Credits and licence
 

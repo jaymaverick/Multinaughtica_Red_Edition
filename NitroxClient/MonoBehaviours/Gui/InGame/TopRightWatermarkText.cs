@@ -15,7 +15,8 @@ public static class TopRightWatermarkText
 
     public static void Initialize()
     {
-        versionText = AddTextToLoadingScreen("LoadingScreenVersionText", $"\nNitrox {NitroxEnvironment.VersionInfo}");
+        // The loading screen names the full version, which helps when two players compare builds; in game only a small "MRE" stays (see ApplyChangesForInGame)
+        versionText = AddTextToLoadingScreen("LoadingScreenVersionText", $"\n{NitroxEnvironment.FORK_NAME} {NitroxEnvironment.VersionInfo}");
         loadingScreenWarning = AddTextToLoadingScreen("LoadingScreenWarnText", $"\n\n{Language.main.Get("Nitrox_LoadingScreenWarn")}");
     }
 
@@ -37,7 +38,8 @@ public static class TopRightWatermarkText
 
     public static void ApplyChangesForInGame()
     {
-        versionText.text.fontSize = 18;
+        versionText.SetText($"\n{NitroxEnvironment.FORK_SHORT_NAME}");
+        versionText.text.fontSize = 14;
         versionText.GetComponent<CanvasGroup>().alpha = 0.2f; // TextMeshPro alpha stops working when in-game so we use canvas alpha.
         if (XRSettings.enabled)
         {

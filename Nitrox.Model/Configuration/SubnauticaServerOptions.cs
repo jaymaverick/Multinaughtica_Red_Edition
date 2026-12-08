@@ -77,6 +77,12 @@ public sealed partial class SubnauticaServerOptions
     [PropertyDescription("When true, the crafting stations of a base (fabricator, modification station, vehicle upgrade console) and of a Cyclops also use the items in the lockers of that base or Cyclops, after the player's own inventory. Players learn the setting when they join.")]
     public bool CraftFromLockers { get; set; } = true;
 
+    [PropertyDescription("Columns of the large storage grid (docs/coop/LARGE_STORAGE.md): the player's inventory, the lockers, the Carry-All, the Waterproof Locker, the escape pod locker, the Cyclops lockers, the Seamoth storage modules and the Prawn Suit storage. Every player who joins gets this size, the storage.cfg of the players only counts in single player. Allowed 1 to 8; a number outside is clamped to the nearest limit. Players get a new size the next time they join; making it smaller does not delete items, but items that no longer fit are hard to get at.")]
+    public int StorageWidth { get; set; } = 7;
+
+    [PropertyDescription("Rows of the large storage grid (see StorageWidth); more than 8 rows scroll in the PDA. Allowed 1 to 100; a number outside is clamped to the nearest limit.")]
+    public int StorageHeight { get; set; } = 30;
+
     [PropertyDescription("Master switch of the vehicle upgrade modules of the co-op build (Seamoth depth MK4/MK5, Prawn Suit depth MK3/MK4, Cyclops depth MK4/MK5, Seamoth afterburner, Seamoth and Cyclops solar chargers, Cyclops power share, the tow hooks, Seamoth rider bar, Cyclops terrain sonar and its navigator console). When false no fabricator shows their recipes and installed modules do nothing. Players learn the setting when they join.")]
     public bool VehicleUpgrades { get; set; } = true;
 

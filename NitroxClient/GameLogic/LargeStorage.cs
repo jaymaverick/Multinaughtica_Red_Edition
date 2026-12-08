@@ -8,8 +8,9 @@ using UnityEngine;
 namespace NitroxClient.GameLogic;
 
 /// <summary>
-/// The large storage (docs/coop/LARGE_STORAGE.md): which containers of the game get the bigger grid, and how big it is. The size comes from <c>%APPDATA%\Nitrox\storage.cfg</c>, read once when the game
-/// first asks (the file is written with the defaults, 7 by 30, if it does not exist); every player of a server must use the same numbers. The scroll of the PDA is <see cref="MonoBehaviours.Gui.InGame.LargeStorageScroll" />.
+/// The large storage (docs/coop/LARGE_STORAGE.md): which containers of the game get the bigger grid, and how big it is. On a server the size is the one the server sent with the reservation
+/// (<see cref="UseServerSize" />), so every player has the same grids. In single player it comes from <c>%APPDATA%\Nitrox\storage.cfg</c>, read once when the game first asks (the file is
+/// written with the defaults, 7 by 30, if it does not exist). The scroll of the PDA is <see cref="MonoBehaviours.Gui.InGame.LargeStorageScroll" />.
 /// </summary>
 public static class LargeStorage
 {
@@ -17,10 +18,17 @@ public static class LargeStorage
     private static int width = StorageSizeRules.DEFAULT_WIDTH;
     private static int height = StorageSizeRules.DEFAULT_HEIGHT;
 
+    /// <summary>The size the server sent with the reservation, while this game is on a server; null in single player.</summary>
+    private static (int Width, int Height)? serverSize;
+
     public static int Width
     {
         get
         {
+            if (serverSize is { } size)
+            {
+                return size.Width;
+            }
             EnsureLoaded();
             return width;
         }
@@ -30,9 +38,40 @@ public static class LargeStorage
     {
         get
         {
+            if (serverSize is { } size)
+            {
+                return size.Height;
+            }
             EnsureLoaded();
             return height;
         }
+    }
+
+    /// <summary>
+    /// Uses the server's size instead of <c>storage.cfg</c> from now until <see cref="UseLocalSize" />. Called when the server granted the reservation, in the main menu, before the game makes
+    /// the player's inventory and the first lockers. The file is not touched.
+    /// </summary>
+    public static void UseServerSize(int serverWidth, int serverHeight)
+    {
+        List<string> messages = [];
+        (int Width, int Height) size = StorageSizeRules.Clamp(serverWidth, serverHeight, messages);
+        foreach (string message in messages)
+        {
+            Log.Warn($"[LargeStorage] The server sent {message}");
+        }
+        serverSize = size;
+        Log.Info($"[LargeStorage] Storage size {size.Width}x{size.Height} from the server (storage.cfg is not used on a server)");
+    }
+
+    /// <summary>Back to <c>storage.cfg</c> (single player) when the game leaves the server.</summary>
+    public static void UseLocalSize()
+    {
+        if (serverSize == null)
+        {
+            return;
+        }
+        serverSize = null;
+        Log.Info("[LargeStorage] Left the server, the storage size comes from storage.cfg again");
     }
 
     private static void EnsureLoaded()

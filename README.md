@@ -2,7 +2,7 @@
 
 A multiplayer (co-op) mod for **Subnautica**, for a few friends playing together. It is a fork of [MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica), which is itself a **fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, with extra features and changes on top.
 
-The current version is **1.9.0.1 MRE**. Everybody who plays together must use **the same release zip**: the game refuses a server of another build and tells you so.
+The current version is **1.9.0.2 MRE**. Everybody who plays together must use **the same release zip**: the game refuses a server of another build and tells you so.
 
 > **This is not an official Nitrox release.** It is not made, endorsed or supported by the Nitrox team or the MultiNaughtica author, and it has nothing to do with Unknown Worlds Entertainment, the makers of Subnautica. If you want stock Nitrox, get it from the [Nitrox project](https://github.com/SubnauticaNitrox/Nitrox).
 
@@ -12,18 +12,20 @@ The current version is **1.9.0.1 MRE**. Everybody who plays together must use **
 
 **Bigger storage (inventory mod).** The player inventory, the Small Locker, the Locker, the escape pod locker, the Cyclops lockers, the Waterproof Locker, the Carry-All, the Seamoth storage and the Prawn Suit storage are all **7 by 30**. The PDA shows 8 rows at a time; a taller grid scrolls with the **mouse wheel** or a **scrollbar** next to it. Other containers (reactors, fridges, planters and so on) keep the game's size.
 
-You can change the size in `%APPDATA%\Nitrox\storage.cfg` (the game writes it the first time it starts):
+**On a server, the server decides the size.** The server owner sets it in the world's `server.cfg`:
 
 ```
-Width=7
-Height=30
+StorageWidth=7
+StorageHeight=30
 ```
 
-Width can be 1 to 8 and Height 1 to 100; changes take effect the next time the game starts. **All players must use the same values**, or items can go missing from a locker that is full in someone's smaller grid. The details are in `docs/coop/LARGE_STORAGE.md`.
+Every player who joins gets that size automatically, so all lockers match. Width can be 1 to 8 and Height 1 to 100; players get a new size the next time they join.
+
+**In single player** the size comes from `%APPDATA%\Nitrox\storage.cfg` (the game writes it the first time it starts, with `Width=7` and `Height=30`). That file is ignored while you are on a server and is never overwritten by one. The details are in `docs/coop/LARGE_STORAGE.md`.
 
 **Steam launch fix (1.9.0.1).** Removed walking the plank for compatibility with portable installations. The launcher now always starts `Subnautica.exe` directly instead of asking Steam to start it, so the game opens with the multiplayer patch loaded. Because the game is not started through Steam, Steam extras such as the overlay and Steam Input may not work while you play multiplayer.
 
-**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.1 MRE** to reflect Red Edition changes. To be updated if/when Nitrox updates.
+**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.2 MRE** to reflect Red Edition changes. To be updated if/when Nitrox updates.
 
 ## What MultiNaughtica adds to Nitrox
 
@@ -56,7 +58,7 @@ You do **not** need to install Nitrox: the release is a complete, modified Nitro
 
 ## Install
 
-1. Download the `MultiNaughtica_1.9.0.1_MRE_..._win_x64....zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
+1. Download the `MultiNaughtica_1.9.0.2_MRE_..._win_x64....zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
 2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it). On Steam you can find it by right-clicking Subnautica in your library, then **Manage**, then **Browse local files**.
 3. Double-click **`Nitrox.Launcher.exe`** in the game folder. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. Press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, add or pick your host's server and join.
@@ -88,7 +90,7 @@ This version ships **no player models**. To use one, put your own `.glb` file (a
 
 ## Building from source
 
-You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is **Multinaughtica Red Edition 1.9.0.1 MRE**, build 18 (`MreVersion` and `CoopBuild` in `Directory.Build.props`). The first three numbers of `MreVersion` are the Nitrox version the fork is based on, the last one counts MRE releases; raise it and `CoopBuild` for every zip you hand out. `CoopBuild` is part of the connection key, so two different builds cannot join each other.
+You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is **Multinaughtica Red Edition 1.9.0.2 MRE**, build 19 (`MreVersion` and `CoopBuild` in `Directory.Build.props`). The first three numbers of `MreVersion` are the Nitrox version the fork is based on, the last one counts MRE releases; raise it and `CoopBuild` for every zip you hand out. `CoopBuild` is part of the connection key, so two different builds cannot join each other.
 
 ## Credits and licence
 

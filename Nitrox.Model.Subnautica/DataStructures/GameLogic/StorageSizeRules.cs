@@ -7,7 +7,7 @@ namespace Nitrox.Model.Subnautica.DataStructures.GameLogic;
 
 /// <summary>
 /// The large storage (docs/coop/LARGE_STORAGE.md): the player's inventory, the lockers, the Carry-All, the Waterproof Locker, the escape pod locker, the Cyclops lockers, the Seamoth storage modules and the
-/// Prawn Suit storage all get one bigger grid (7 wide and 30 high unless <c>storage.cfg</c> says otherwise), and a grid higher than <see cref="VISIBLE_ROWS" /> rows scrolls in the PDA. Free of game types so
+/// Prawn Suit storage all get one bigger grid (7 wide and 30 high unless the server's options, or in single player <c>storage.cfg</c>, say otherwise), and a grid higher than <see cref="VISIBLE_ROWS" /> rows scrolls in the PDA. Free of game types so
 /// that the numbers, the file and the scroll arithmetic are tested.
 /// </summary>
 public static class StorageSizeRules
@@ -32,7 +32,7 @@ public static class StorageSizeRules
         # MultiNaughtica large storage (docs/coop/LARGE_STORAGE.md)
         # The size of the player's inventory, the lockers, the Carry-All, the Waterproof Locker, the escape pod locker,
         # the Cyclops lockers, the Seamoth storage modules and the Prawn Suit storage.
-        # EVERY player of a server must use the same numbers, or items can go missing for the players with the smaller grid.
+        # This file is used in single player only: on a server every player gets the size of the server (StorageWidth and StorageHeight in its server.cfg).
         # Width: 1 to 8 columns. Height: 1 to 100 rows (more than 8 rows scroll with the mouse wheel or the scrollbar).
         # Changes take effect the next time the game starts.
         Width=7
@@ -82,6 +82,25 @@ public static class StorageSizeRules
         return (width, height);
     }
 
+    /// <summary>
+    /// Keeps a size from the server's options (<c>StorageWidth</c>, <c>StorageHeight</c>) or from the join data inside the limits: a number outside is clamped to the nearest limit and reported.
+    /// </summary>
+    public static (int Width, int Height) Clamp(int width, int height, ICollection<string>? messages = null)
+    {
+        return (ClampNumber("StorageWidth", width, MIN_WIDTH, MAX_WIDTH, messages), ClampNumber("StorageHeight", height, MIN_HEIGHT, MAX_HEIGHT, messages));
+    }
+
+    private static int ClampNumber(string key, int number, int min, int max, ICollection<string>? messages)
+    {
+        if (number >= min && number <= max)
+        {
+            return number;
+        }
+        int clamped = Math.Max(min, Math.Min(max, number));
+        messages?.Add($"{key}={number} is outside {min} to {max}, using {clamped}");
+        return clamped;
+    }
+
     private static int ReadNumber(string key, string value, int min, int max, int fallback, ICollection<string>? messages)
     {
         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
@@ -89,13 +108,7 @@ public static class StorageSizeRules
             messages?.Add($"{key}={value} is not a whole number, using {fallback}");
             return fallback;
         }
-        if (number < min || number > max)
-        {
-            int clamped = Math.Max(min, Math.Min(max, number));
-            messages?.Add($"{key}={number} is outside {min} to {max}, using {clamped}");
-            return clamped;
-        }
-        return number;
+        return ClampNumber(key, number, min, max, messages);
     }
 
     /// <summary>How many rows of a grid <paramref name="height" /> rows high the PDA shows at once.</summary>

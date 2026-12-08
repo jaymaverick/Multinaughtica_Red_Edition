@@ -147,6 +147,7 @@ namespace NitroxClient.Communication.MultiplayerSession
             PlayerSettings = null;
             AuthenticationContext = null;
             Reservation = null;
+            LargeStorage.UseLocalSize();
         }
     }
 }

@@ -28,6 +28,16 @@ public static class MovementTimeRules
     }
 
     /// <summary>
+    /// Whether a replicator should let go because no snapshot has come for longer than <paramref name="expirationSeconds" />: measured from the moment the newest one ARRIVED, both times on
+    /// this client's own clock (<c>Time.unscaledTime</c>). The stamp of a snapshot is the sender's estimate of the server's clock and this client's "now" is its own estimate: those drift
+    /// apart (0.7 s in 1.5 h in the session of 2026-12-10), and compared with each other every snapshot of the other player's vehicle looked expired the moment it arrived.
+    /// </summary>
+    public static bool HaveSnapshotsStopped(float now, float newestArrivalTime, float expirationSeconds)
+    {
+        return now - newestArrivalTime > expirationSeconds;
+    }
+
+    /// <summary>
     /// How far <paramref name="now" /> is on its way from <paramref name="previousTime" /> (0) to <paramref name="nextTime" /> (1): the interpolation factor of two buffered snapshots.
     /// Not clamped (the caller only asks while the two snapshots surround the time).
     /// </summary>

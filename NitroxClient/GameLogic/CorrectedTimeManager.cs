@@ -1,6 +1,7 @@
 using System;
 using NitroxClient.Communication.NetworkingLayer.LiteNetLib;
 using Nitrox.Model.Networking;
+using Nitrox.Model.Subnautica.Packets;
 
 namespace NitroxClient.GameLogic;
 
@@ -33,9 +34,38 @@ public partial class TimeManager
     private TimeSpan correctionDelta;
 
     /// <summary>
-    /// What has to be added to this computer's UTC clock to get the server's UTC clock (<see cref="GameClockRules.ServerUtcOffset"/>)
+    /// What the drift of the two UTC clocks since the offset was measured has added up to, taken out a little with every <see cref="TimeChange"/> (<see cref="GameClockRules.DriftCorrection"/>).
+    /// Starts again at zero whenever the measured offset changes.
     /// </summary>
-    public TimeSpan ServerUtcOffset => GameClockRules.ServerUtcOffset(clientOnlineMode, serverOnlineMode, clientCorrection, serverCorrection, correctionDelta);
+    private TimeSpan driftCorrection;
+
+    /// <summary>
+    /// What has to be added to this computer's UTC clock to get the server's UTC clock (<see cref="GameClockRules.ServerUtcOffset"/>, kept on the server's clock by <see cref="driftCorrection"/>)
+    /// </summary>
+    public TimeSpan ServerUtcOffset => GameClockRules.ServerUtcOffset(clientOnlineMode, serverOnlineMode, clientCorrection, serverCorrection, correctionDelta) + driftCorrection;
+
+    /// <summary>
+    /// Takes out what the UTC estimate of the server has drifted, judged by a <see cref="TimeChange"/> stamped at <paramref name="serverStamp"/> that arrives now (see <see cref="GameClockRules.DriftCorrection"/>).
+    /// </summary>
+    /// <param name="roundTripMs">The round trip of the connection in milliseconds, negative when it is not known (then nothing is changed).</param>
+    private void CorrectDrift(DateTimeOffset serverStamp, int roundTripMs)
+    {
+        if (roundTripMs < 0)
+        {
+            return;
+        }
+
+        double packetAgeSeconds = (ServerUtcNow() - serverStamp).TotalSeconds;
+        double correction = GameClockRules.DriftCorrection(packetAgeSeconds, roundTripMs / 1000d);
+        if (correction == 0d)
+        {
+            return;
+        }
+
+        driftCorrection += TimeSpan.FromTicks((long)Math.Round(correction * TimeSpan.TicksPerSecond));
+        Log.Info($"[Clock] the estimate of the server's UTC clock had drifted: the packet arrived {packetAgeSeconds:F3} s after its stamp with a round trip of {roundTripMs} ms, " +
+                 $"moved by {correction:+0.000;-0.000} s, drift corrected since the join {driftCorrection.TotalSeconds:+0.000;-0.000;0.000} s");
+    }
 
     public DateTimeOffset ServerUtcNow()
     {
@@ -47,6 +77,7 @@ public partial class TimeManager
     public void SetCorrectionDelta(long remoteTimeDelta)
     {
         correctionDelta = new TimeSpan(remoteTimeDelta);
+        driftCorrection = TimeSpan.Zero;
         Log.Info($"OFFLINE mode: delta = {correctionDelta}");
     }
 
@@ -54,13 +85,20 @@ public partial class TimeManager
     {
         this.clientOnlineMode = clientOnlineMode;
         clientCorrection = correctionOffset;
+        driftCorrection = TimeSpan.Zero;
         Log.Info($"Client ONLINE: correction = {correctionOffset}");
     }
 
     public void SetServerCorrectionData(bool serverOnlineMode, long serverUtcCorrectionTicks)
     {
+        TimeSpan newServerCorrection = new(serverUtcCorrectionTicks);
+        if (this.serverOnlineMode != serverOnlineMode || serverCorrection != newServerCorrection)
+        {
+            // A new measurement (the offline server sends the same values with every packet: those do not undo the drift correction)
+            driftCorrection = TimeSpan.Zero;
+        }
         this.serverOnlineMode = serverOnlineMode;
-        serverCorrection = new(serverUtcCorrectionTicks);
+        serverCorrection = newServerCorrection;
         Log.Info($"Server ONLINE: correction = {serverCorrection}");
     }
 

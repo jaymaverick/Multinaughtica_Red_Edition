@@ -98,6 +98,13 @@ public abstract class MovementReplicator : MonoBehaviour
 
     private readonly Snapshot[] recentSnapshots = new Snapshot[3];
     private int recentCount;
+
+    /// <summary>
+    /// When (<see cref="Time.unscaledTime" />) the newest of <see cref="recentSnapshots" /> arrived. Whether the snapshots have stopped is judged by this, on this client's own clock, and not
+    /// by the stamp of the snapshot against this client's estimate of the server's clock: the sender stamps with ITS estimate, and when the two estimates are apart by more than
+    /// <see cref="SNAPSHOT_EXPIRATION_TIME" /> every snapshot was thrown away on arrival and the vehicle stood still for good (the session of 2026-12-10).
+    /// </summary>
+    private float newestArrivalTime;
     private bool hasDrawnPosition;
     private double lastLatencyLogTime;
 
@@ -224,6 +231,7 @@ public abstract class MovementReplicator : MonoBehaviour
 
         recentSnapshots[recentCount] = new Snapshot(movementData, snapshotRealTime);
         recentCount++;
+        newestArrivalTime = Time.unscaledTime;
     }
 
     private void RecalculateMaxAllowedLatency(float latency, double realTime)
@@ -425,7 +433,8 @@ public abstract class MovementReplicator : MonoBehaviour
 
         // Same lifetime as the delayed playback: once the snapshots stop (parked vehicle, docked, lock moved on) the replicator lets go of the transform,
         // so docking animations, parents and physics are not fought over. A hull (HoldsPoseWhenIdle) is not let go, it stays where the last snapshot put it.
-        if (now - newest.Time > SNAPSHOT_EXPIRATION_TIME)
+        // "Stopped" is measured from the arrival of the newest snapshot (see newestArrivalTime), so a clock of the sender that is off from this one cannot stop the vehicle.
+        if (MovementTimeRules.HaveSnapshotsStopped(Time.unscaledTime, newestArrivalTime, SNAPSHOT_EXPIRATION_TIME))
         {
             if (HoldsPoseWhenIdle)
             {

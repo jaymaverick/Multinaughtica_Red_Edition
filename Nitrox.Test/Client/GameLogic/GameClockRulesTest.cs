@@ -283,6 +283,62 @@ public class GameClockRulesTest
     }
 
     [TestMethod]
+    public void AnEstimateThatKeepsTimeIsLeftAlone()
+    {
+        // 40 ms round trip, the packet arrives half of it after its stamp, give or take the deadband
+        GameClockRules.DriftCorrection(0.02d, 0.04d).Should().Be(0d);
+        GameClockRules.DriftCorrection(0.028d, 0.04d).Should().Be(0d);
+        GameClockRules.DriftCorrection(0.012d, 0.04d).Should().Be(0d);
+    }
+
+    [TestMethod]
+    public void TheDriftOfTheEstimateIsTakenOut()
+    {
+        // The estimate is behind the server's clock: the packet seems to come from the future, the estimate moves forward
+        GameClockRules.DriftCorrection(-0.03d, 0.04d).Should().BeApproximately(0.05d, 1e-9);
+        // The estimate is ahead: the packet seems older than the network can explain, the estimate moves back
+        GameClockRules.DriftCorrection(0.07d, 0.04d).Should().BeApproximately(-0.05d, 1e-9);
+    }
+
+    [TestMethod]
+    public void OneLatePacketCannotThrowTheClockFar()
+    {
+        // A lag spike of 2 s is not a drift of 2 s
+        GameClockRules.DriftCorrection(2d, 0.04d).Should().Be(-GameClockRules.MAX_DRIFT_STEP_SECONDS);
+        GameClockRules.DriftCorrection(-2d, 0.04d).Should().Be(GameClockRules.MAX_DRIFT_STEP_SECONDS);
+    }
+
+    [TestMethod]
+    public void NothingIsCorrectedWithoutARoundTrip()
+    {
+        GameClockRules.DriftCorrection(-0.5d, -0.001d).Should().Be(0d);
+        GameClockRules.DriftCorrection(double.NaN, 0.04d).Should().Be(0d);
+        GameClockRules.DriftCorrection(-0.5d, double.NaN).Should().Be(0d);
+    }
+
+    [TestMethod]
+    public void TheDriftOfTheSessionOf20261210StaysWithinAFewMilliseconds()
+    {
+        // The second player's packets arrived 0.04 s after their stamp at the join and 0.69 s before it 1.5 h later: the estimate lost about 8 ms a minute against the server's clock.
+        // With one TimeChange a minute and the correction applied to each, the estimate never ends up more than one minute of drift plus the deadband off
+        const double DRIFT_PER_MINUTE = -0.0081d;
+        const double ROUND_TRIP = 0.04d;
+        double error = 0d;
+        double worst = 0d;
+        for (int minute = 0; minute < 90; minute++)
+        {
+            error += DRIFT_PER_MINUTE;
+            double packetAge = ROUND_TRIP / 2d + error;
+            error += GameClockRules.DriftCorrection(packetAge, ROUND_TRIP);
+            worst = Math.Max(worst, Math.Abs(error));
+        }
+
+        worst.Should().BeLessThan(Math.Abs(DRIFT_PER_MINUTE) + GameClockRules.DRIFT_DEADBAND_SECONDS + 1e-9);
+        // Without it the error after 90 minutes is 0.73 s, more than the 0.667 s after which a vehicle's snapshot was thrown away
+        (Math.Abs(DRIFT_PER_MINUTE) * 90).Should().BeGreaterThan(0.667d);
+    }
+
+    [TestMethod]
     public void TheRateOfAWindowIsGameSecondsOverRealSecondsAndNotANumberWhenEmpty()
     {
         GameClockRules.Rate(60d, 60d).Should().Be(1d);

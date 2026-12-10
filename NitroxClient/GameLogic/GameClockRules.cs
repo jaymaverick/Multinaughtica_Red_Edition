@@ -75,6 +75,45 @@ public static class GameClockRules
     }
 
     /// <summary>
+    ///     A drift of the UTC estimate smaller than this (seconds) is left alone: it is the noise of the network and of the frame the packet is handled in.
+    /// </summary>
+    public const double DRIFT_DEADBAND_SECONDS = 0.01d;
+
+    /// <summary>
+    ///     The most (seconds) one <c>TimeChange</c> may move the UTC estimate of the server. The clocks of two computers drift apart by milliseconds per minute (0.7 s in 1.5 h in the play session of
+    ///     2026-12-10), so this keeps up with any real drift while one late packet (a lag spike) cannot throw the clock far.
+    /// </summary>
+    public const double MAX_DRIFT_STEP_SECONDS = 0.1d;
+
+    /// <summary>
+    ///     How much to add to the UTC estimate of the server after a <c>TimeChange</c> arrived <paramref name="packetAgeSeconds" /> after its stamp (by the estimate) over a connection with a round
+    ///     trip of <paramref name="roundTripSeconds" />.
+    /// </summary>
+    /// <remarks>
+    ///     The estimate (<see cref="ServerUtcOffset" />) is measured once, at the join (NTP on both sides, or the clock sync procedure). The UTC clocks of the two computers do not run at exactly
+    ///     the same rate, so it drifts from then on: in the session of 2026-12-10 the packets of the second player arrived 0.04 s after their stamp at the start and 0.69 s BEFORE it 1.5 h later.
+    ///     Every movement snapshot is stamped with that estimate and the vehicles throw away a snapshot that is more than 0.67 s old by their own estimate, so between two clients whose estimates
+    ///     had drifted apart that far no vehicle moved any more. A packet should arrive about half a round trip after its stamp; what it is off from that is the drift, which is taken out here.
+    /// </remarks>
+    /// <returns>The seconds to add to the estimate (0 when the round trip is unknown or the drift is within <see cref="DRIFT_DEADBAND_SECONDS" />).</returns>
+    public static double DriftCorrection(double packetAgeSeconds, double roundTripSeconds)
+    {
+        if (double.IsNaN(packetAgeSeconds) || double.IsInfinity(packetAgeSeconds) || double.IsNaN(roundTripSeconds) || roundTripSeconds < 0d)
+        {
+            return 0d;
+        }
+
+        double drift = packetAgeSeconds - roundTripSeconds / 2d;
+        if (Math.Abs(drift) <= DRIFT_DEADBAND_SECONDS)
+        {
+            return 0d;
+        }
+
+        // The estimate is ahead of the server's clock when the packet seems older than the network can explain: take it back (and forward when it seems to come from the future)
+        return Math.Max(-MAX_DRIFT_STEP_SECONDS, Math.Min(MAX_DRIFT_STEP_SECONDS, -drift));
+    }
+
+    /// <summary>
     ///     Game seconds per real second a clock ran at over a window, <see cref="double.NaN" /> for an empty window.
     /// </summary>
     public static double Rate(double gameSecondsPassed, double realSecondsPassed)

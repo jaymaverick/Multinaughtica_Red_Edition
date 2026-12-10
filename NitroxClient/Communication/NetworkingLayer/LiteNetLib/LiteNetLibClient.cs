@@ -142,12 +142,11 @@ public class LiteNetLibClient : IClient
     /// </summary>
     public void PollEvents() => client.PollEvents();
 
-#if DEBUG
     /// <summary>
-    ///     Sync test harness: LiteNetLib's smoothed round trip time (ms) to the server, or -1 when not connected.
+    ///     LiteNetLib's smoothed round trip time (ms) to the server, or -1 when not connected. The clock uses it in every build to take the drift out of its estimate of the server's clock
+    ///     (<see cref="NitroxClient.GameLogic.GameClockRules.DriftCorrection" />), the sync test harness reads it too.
     /// </summary>
     public int RoundTripMs => client.FirstPeer?.RoundTripTime ?? -1;
-#endif
 
     private void ReceivedNetworkData(NetPeer peer, NetDataReader reader, byte channel, DeliveryMethod deliveryMethod)
     {

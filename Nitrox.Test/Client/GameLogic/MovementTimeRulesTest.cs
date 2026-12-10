@@ -126,7 +126,7 @@ public class MovementTimeRulesTest
         double receiverNow = 5400.0;
         double stamp = receiverNow - LATENCY - SENDER_CLOCK_BEHIND;
 
-        (receiverNow - stamp > EXPIRATION).Should().BeTrue("the old rule threw the snapshot away the moment it arrived");
+        (receiverNow - stamp).Should().BeGreaterThan(EXPIRATION, "the old rule threw the snapshot away the moment it arrived");
 
         float arrival = 3000f;
         MovementTimeRules.HaveSnapshotsStopped(arrival + 1f / 60f, arrival, EXPIRATION).Should().BeFalse("the snapshot has just arrived");

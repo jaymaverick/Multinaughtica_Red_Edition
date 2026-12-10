@@ -63,8 +63,7 @@ public partial class TimeManager
         }
 
         driftCorrection += TimeSpan.FromTicks((long)Math.Round(correction * TimeSpan.TicksPerSecond));
-        Log.Info($"[Clock] the estimate of the server's UTC clock had drifted: the packet arrived {packetAgeSeconds:F3} s after its stamp with a round trip of {roundTripMs} ms, " +
-                 $"moved by {correction:+0.000;-0.000} s, drift corrected since the join {driftCorrection.TotalSeconds:+0.000;-0.000;0.000} s");
+        Log.Info($"[Clock] the estimate of the server's UTC clock had drifted: the packet arrived {packetAgeSeconds:F3} s after its stamp with a round trip of {roundTripMs} ms, moved by {correction:+0.000;-0.000} s, drift corrected since the join {driftCorrection.TotalSeconds:+0.000;-0.000;0.000} s");
     }
 
     public DateTimeOffset ServerUtcNow()

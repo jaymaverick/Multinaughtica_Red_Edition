@@ -139,7 +139,8 @@ public partial class TimeManager
         this.ntpSyncer = ntpSyncer;
     }
 
-    public void ProcessUpdate(TimeChange packet)
+    /// <param name="roundTripMs">The round trip of the connection to the server in milliseconds, negative when it is not known.</param>
+    public void ProcessUpdate(TimeChange packet, int roundTripMs = -1)
     {
         // What the clock shows right now, before this packet replaces the sample: what the clock shows after it, minus this, is the step the resync makes (milliseconds when all is well)
         bool hadSample = gameClock.IsSet;
@@ -170,6 +171,14 @@ public partial class TimeManager
         if (!clientOnlineMode && serverOnlineMode)
         {
             AttemptNtpSync();
+        }
+
+        // The UTC estimate of the server was measured at the join and the two computers' clocks drift apart from then on (0.7 s in 1.5 h in the session of 2026-12-10, enough for the
+        // vehicles of the other player to stop moving): every packet once the player is in the world keeps it on the server's clock. A packet handled during the loading screen is late
+        // because of the loading, not because of the clock.
+        if (!freezeTime && Multiplayer.Main && Multiplayer.Main.InitialSyncCompleted)
+        {
+            CorrectDrift(registrationTime, roundTripMs);
         }
 
         // The packet also reaches a client that is connected but still in the main menu (waiting for a name): the world with its clock does not exist yet and the initial

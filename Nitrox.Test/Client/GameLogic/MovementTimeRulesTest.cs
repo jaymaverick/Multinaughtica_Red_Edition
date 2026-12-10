@@ -106,5 +106,31 @@ public class MovementTimeRulesTest
         }
     }
 
+    [TestMethod]
+    public void SnapshotsStopOnlyWhenNoneArrivedForTheExpirationTime()
+    {
+        const float EXPIRATION = 0.667f;
+        MovementTimeRules.HaveSnapshotsStopped(100f, 100f, EXPIRATION).Should().BeFalse();
+        MovementTimeRules.HaveSnapshotsStopped(100.6f, 100f, EXPIRATION).Should().BeFalse();
+        MovementTimeRules.HaveSnapshotsStopped(100.7f, 100f, EXPIRATION).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void ASenderWhoseClockIsOffDoesNotStopTheVehicle()
+    {
+        // The session of 2026-12-10: the second player's estimate of the server's clock was 0.69 s behind the host's after 1.5 h. Every snapshot of the second player's Seamoth reached the
+        // host stamped about 0.7 s in the past by the host's clock: compared stamp against "now", each one was expired on arrival and the Seamoth stood still while its pilot flew on
+        const float EXPIRATION = 0.667f;
+        const double SENDER_CLOCK_BEHIND = 0.69;
+        const double LATENCY = 0.04;
+        double receiverNow = 5400.0;
+        double stamp = receiverNow - LATENCY - SENDER_CLOCK_BEHIND;
+
+        (receiverNow - stamp > EXPIRATION).Should().BeTrue("the old rule threw the snapshot away the moment it arrived");
+
+        float arrival = 3000f;
+        MovementTimeRules.HaveSnapshotsStopped(arrival + 1f / 60f, arrival, EXPIRATION).Should().BeFalse("the snapshot has just arrived");
+    }
+
     private static float FloatStep(float seconds) => MathF.BitIncrement(seconds) - seconds;
 }

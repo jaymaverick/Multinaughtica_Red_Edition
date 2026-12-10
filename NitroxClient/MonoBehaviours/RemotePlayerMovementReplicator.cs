@@ -58,6 +58,12 @@ public class RemotePlayerMovementReplicator : MonoBehaviour
 
     private readonly Sample[] recent = new Sample[3];
     private int recentCount;
+
+    /// <summary>
+    /// When (<see cref="Time.unscaledTime" />) the newest of <see cref="recent" /> arrived: whether the packets have stopped is judged by this, not by the sender's stamp against this client's
+    /// estimate of the server's clock, which can be apart by more than <see cref="EXPIRATION_TIME" /> (see <c>MovementReplicator.newestArrivalTime</c>).
+    /// </summary>
+    private float newestArrivalTime;
     private bool hasDrawn;
 
     /// <summary>
@@ -128,6 +134,7 @@ public class RemotePlayerMovementReplicator : MonoBehaviour
             recentCount--;
         }
         recent[recentCount++] = new Sample { Time = snapshotTime, Position = position, Velocity = velocity, BodyRotation = bodyRotation, AimingRotation = aimingRotation };
+        newestArrivalTime = UnityEngine.Time.unscaledTime;
     }
 
     /// <summary>
@@ -156,7 +163,7 @@ public class RemotePlayerMovementReplicator : MonoBehaviour
 
         double now = RealTime;
         Sample newest = recent[recentCount - 1];
-        if (now - newest.Time > EXPIRATION_TIME)
+        if (MovementTimeRules.HaveSnapshotsStopped(UnityEngine.Time.unscaledTime, newestArrivalTime, EXPIRATION_TIME))
         {
             // No packets any more (vehicle, piloting chair, Cyclops pawn, disconnected, dead, freecam): let go of the body. The animation follows the velocity of the last packet, so it is
             // stopped too, otherwise the player swims in place

@@ -1,5 +1,7 @@
 using System.Reflection;
 using Nitrox.Model.DataStructures;
+using Nitrox.Model.Subnautica.Packets;
+using NitroxClient.Communication;
 using NitroxClient.GameLogic;
 
 namespace NitroxPatcher.Patches.Dynamic;
@@ -28,9 +30,21 @@ public sealed partial class MapRoomFunctionality_StartScanning_Patch : NitroxPat
 
     public static void Postfix(MapRoomFunctionality __instance, TechType __state)
     {
-        if (MapRoomScanTargetRules.ShouldBroadcast(__state != __instance.typeToScan) && __instance.TryGetNitroxId(out NitroxId id))
+        bool changed = __state != __instance.typeToScan;
+        if (!changed)
+        {
+            return;
+        }
+        bool sent = false;
+        if (MapRoomScanTargetRules.ShouldBroadcast(changed) && __instance.TryGetNitroxId(out NitroxId id))
         {
             Resolve<Entities>().EntityMetadataChanged(__instance, id);
+            sent = true;
+        }
+        // A change that comes from the server (MapRoomMetadataProcessor) is logged there; this one is made on this client
+        if (!PacketSuppressor<EntityMetadataUpdate>.IsSuppressed)
+        {
+            ScannerRoomLog.TargetChangedHere(__instance, __state, __instance.typeToScan, sent, MapRoomScanTargetRules.ScreenDisableRunning);
         }
     }
 }

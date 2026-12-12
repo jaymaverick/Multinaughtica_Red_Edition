@@ -168,6 +168,7 @@ public static class BuildUtils
                 bool ghostIsInBase = constructableBase.GetComponentInParent<Base>(true);
                 NitroxId nitroxId = MapRoomIdRules.GetMapRoomId(id, ghostIsInBase);
                 NitroxEntity.SetNewId(mapRoomFunctionality.gameObject, nitroxId);
+                ScannerRoomLog.RoomBuilt(mapRoomFunctionality, face.Value.cell, !ghostIsInBase);
                 moduleObject = mapRoomFunctionality.gameObject;
                 return true;
             }

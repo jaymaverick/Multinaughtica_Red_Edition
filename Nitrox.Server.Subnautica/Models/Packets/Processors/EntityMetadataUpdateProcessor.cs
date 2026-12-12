@@ -5,6 +5,7 @@ using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Bases;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 
@@ -28,6 +29,11 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
             string history = entityRegistry.DescribeUnknownId(packet.Id);
             logger.ZLogError($"Entity metadata {packet.NewValue.GetType()} updated on an entity unknown to the server {packet.Id} (sent by {context.Sender.Name}; {history})");
             return;
+        }
+
+        if (packet.NewValue is MapRoomMetadata)
+        {
+            logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} {context.Sender.Name} set the scan target of room {packet.Id} ({entity.GetType().Name}): {ScannerRoomLogRules.TargetOf(entity.Metadata)} -> {ScannerRoomLogRules.TargetOf(packet.NewValue)}");
         }
 
         if (TryProcessMetadata(context.Sender, entity, packet.NewValue))

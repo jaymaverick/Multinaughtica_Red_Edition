@@ -151,7 +151,7 @@ public static class Main
             }
         };
 
-        Log.Info($"[Nitrox] [INFO] Using {NitroxEnvironment.FORK_NAME} {NitroxEnvironment.VersionInfo} ({NitroxEnvironment.CoopVersion}) built on {NitroxEnvironment.BuildDate:F}");
+        Log.Info($"[Nitrox] [INFO] Using {NitroxEnvironment.FORK_NAME} {NitroxEnvironment.VersionInfo} (Nitrox {NitroxEnvironment.Version}) built on {NitroxEnvironment.BuildDate:F}");
         Log.Info($"[Nitrox] [INFO] Game version: {Application.version}");
         // Log if other mods are loaded
         Task.Run(async () =>

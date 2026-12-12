@@ -2,7 +2,7 @@
 
 A multiplayer (co-op) mod for **Subnautica**, for a few friends playing together. It is a fork of [MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica), which is itself a **fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, with extra features and changes on top.
 
-The current version is **1.9.0.2 MRE**. Everybody who plays together must use **the same release zip**: the game refuses a server of another build and tells you so.
+The current version is **1.9.0.3 MRE**. Everybody who plays together must use **the same release zip**: the game refuses a server of another build and tells you so.
 
 > **This is not an official Nitrox release.** It is not made, endorsed or supported by the Nitrox team or the MultiNaughtica author, and it has nothing to do with Unknown Worlds Entertainment, the makers of Subnautica. If you want stock Nitrox, get it from the [Nitrox project](https://github.com/SubnauticaNitrox/Nitrox).
 
@@ -25,7 +25,7 @@ Every player who joins gets that size automatically, so all lockers match. Width
 
 **Steam launch fix (1.9.0.1).** Removed walking the plank for compatibility with portable installations. The launcher now always starts `Subnautica.exe` directly instead of asking Steam to start it, so the game opens with the multiplayer patch loaded. Because the game is not started through Steam, Steam extras such as the overlay and Steam Input may not work while you play multiplayer.
 
-**Version name.** The launcher, the loading screen and the release zip show the version as **1.9.0.2 MRE** to reflect Red Edition changes. To be updated if/when Nitrox updates.
+**Version name.** The release zip, the launcher, the server log and the loading screen all show the same version, **1.9.0.3 MRE**. The first three numbers are the Nitrox version the fork is based on (1.9.0), the last one counts Red Edition releases.
 
 ## What MultiNaughtica adds to Nitrox
 
@@ -58,7 +58,7 @@ You do **not** need to install Nitrox: the release is a complete, modified Nitro
 
 ## Install
 
-1. Download the `MultiNaughtica_1.9.0.2_MRE_..._win_x64....zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
+1. Download the `MultiNaughtica_1.9.0.3_MRE_win_x64.zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
 2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it). On Steam you can find it by right-clicking Subnautica in your library, then **Manage**, then **Browse local files**.
 3. Double-click **`Nitrox.Launcher.exe`** in the game folder. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. Press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, add or pick your host's server and join.
@@ -90,7 +90,7 @@ This version ships **no player models**. To use one, put your own `.glb` file (a
 
 ## Building from source
 
-You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is **Multinaughtica Red Edition 1.9.0.2 MRE**, build 19 (`MreVersion` and `CoopBuild` in `Directory.Build.props`). The first three numbers of `MreVersion` are the Nitrox version the fork is based on, the last one counts MRE releases; raise it and `CoopBuild` for every zip you hand out. `CoopBuild` is part of the connection key, so two different builds cannot join each other.
+You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` builds everything, `dotnet test Nitrox.Test/Nitrox.Test.csproj` runs the tests, and `docs/coop/tools/package_release.ps1` builds the release zip. This version is **Multinaughtica Red Edition 1.9.0.3 MRE** (`MreVersion` in `Directory.Build.props`, the only number to change for a release). The first three numbers are the Nitrox version the fork is based on, the last one counts MRE releases: raise the last number by one for every zip you hand out (1.9.0.3, 1.9.0.4, ...). When the fork moves to a new Nitrox base, change `<Version>` and start again at 1 (for example 1.10.0.1). The version is part of the connection key, so two different releases cannot join each other; the build refuses an `MreVersion` that is not four numbers or does not start with the Nitrox base.
 
 ## Credits and licence
 

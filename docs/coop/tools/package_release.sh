@@ -32,12 +32,10 @@ for tool in dotnet git zip sha256sum; do command -v "$tool" >/dev/null || die "'
 # ---- version
 props="$REPO_ROOT/Directory.Build.props"
 version="$(grep -oP '(?<=<Version>)[^<]+' "$props" | head -1)"
-coop_build="$(grep -oP '(?<=<CoopBuild>)[^<]+' "$props" | head -1)"
 mre_version="$(grep -oP '(?<=<MreVersion>)[^<]+' "$props" | head -1)"
-[[ -n "$version" && -n "$coop_build" && -n "$mre_version" ]] || die "Version / CoopBuild / MreVersion not found in Directory.Build.props"
-coop_version="$version-coop.$coop_build"
-# the name players see, e.g. MultiNaughtica_1.9.0.1_MRE_build18
-release_name="MultiNaughtica_${mre_version}_MRE_build${coop_build}"
+[[ -n "$version" && -n "$mre_version" ]] || die "Version / MreVersion not found in Directory.Build.props"
+# the name players see, e.g. MultiNaughtica_1.9.0.3_MRE (MreVersion is the one number raised for every release)
+release_name="MultiNaughtica_${mre_version}_MRE"
 
 # ---- clean tree (untracked files under docs/ do not count, like the .ps1)
 cd "$REPO_ROOT"
@@ -49,7 +47,7 @@ if [[ -n "$dirty" && $ALLOW_DIRTY -eq 0 ]]; then
 $dirty"
 fi
 dirty_note=""; [[ -n "$dirty" ]] && dirty_note=" (DIRTY)"
-say "Packaging $mre_version MRE (build $coop_build, $coop_version) for $RUNTIME from $branch @ ${commit:0:8}$dirty_note"
+say "Packaging $mre_version MRE (Nitrox $version) for $RUNTIME from $branch @ ${commit:0:8}$dirty_note"
 
 # ---- build
 output_dir="$REPO_ROOT/Nitrox.Launcher/bin/Release/net10.0/$RUNTIME"
@@ -104,7 +102,7 @@ models="$(find "$staging" -type f \( -iname '*.glb' -o -iname '*.gltf' \))"
 
 dirty_line=""; [[ -n "$dirty" ]] && dirty_line=" (with uncommitted changes)"
 printf '%s\r\n' \
-    "Multinaughtica Red Edition $mre_version MRE, build $coop_build (a Nitrox fork for Subnautica, $coop_version)" \
+    "Multinaughtica Red Edition $mre_version MRE (a Nitrox $version fork for Subnautica)" \
     "Built from $branch @ $commit$dirty_line" \
     "Packed on $(date '+%Y-%m-%d %H:%M')" \
     "" \

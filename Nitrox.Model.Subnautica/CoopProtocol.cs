@@ -19,10 +19,10 @@ namespace Nitrox.Model.Subnautica;
 ///     Stock Nitrox only compares <c>Major.Minor</c> in the session policy, which arrives after the first packets were already deserialized. That is not enough here: the packet
 ///     union is ordered by type name, so every added packet shifts the index of the packets after it, and layouts change without a new type (a new property on an existing packet),
 ///     so a stock client and this fork cannot even parse each other's policy request. The gate is therefore the connection key of the transport (LiteNetLib refuses a mismatching key
-///     before any packet is read): stock Nitrox sends <c>nitrox</c>, this fork sends <see cref="ConnectionKey" />, which holds the co-op version and a fingerprint of the serialized
+///     before any packet is read): stock Nitrox sends <c>nitrox</c>, this fork sends <see cref="ConnectionKey" />, which holds the MRE version and a fingerprint of the serialized
 ///     layout of every packet, entity and metadata type and of every Nitrox type they refer to. Two builds of the same source always agree; a change of the wire format separates the
 ///     builds without anybody having to remember to bump a number. What the fingerprint cannot see (a change of behaviour that leaves the layouts alone, a change inside a type
-///     of another assembly) is covered by <c>CoopBuild</c> in <c>Directory.Build.props</c>, which is raised for every zip that is given to somebody.
+///     of another assembly) is covered by <c>MreVersion</c> in <c>Directory.Build.props</c>, which is raised for every zip that is given to somebody.
 /// </remarks>
 public static class CoopProtocol
 {
@@ -39,7 +39,7 @@ public static class CoopProtocol
     /// </summary>
     public static string Fingerprint => fingerprint ??= ComputeFingerprint(FindSerializedTypes());
 
-    public static string ConnectionKey => $"{KEY_PREFIX}{NitroxEnvironment.CoopVersion}/{Fingerprint}";
+    public static string ConnectionKey => $"{KEY_PREFIX}{(NitroxEnvironment.IsCoopBuild ? NitroxEnvironment.MreVersion : NitroxEnvironment.Version.ToString())}/{Fingerprint}";
 
     /// <summary>
     ///     The build this process runs, in words (for logs and error messages).
@@ -83,7 +83,7 @@ public static class CoopProtocol
         }
 
         string[] parts = key.Substring(KEY_PREFIX.Length).Split('/');
-        return parts.Length == 2 ? $"co-op {parts[0]} (protocol {parts[1]})" : $"co-op '{key.Substring(KEY_PREFIX.Length)}'";
+        return parts.Length == 2 ? $"{parts[0]} {NitroxEnvironment.FORK_SHORT_NAME} (protocol {parts[1]})" : $"{NitroxEnvironment.FORK_SHORT_NAME} '{key.Substring(KEY_PREFIX.Length)}'";
     }
 
     /// <summary>

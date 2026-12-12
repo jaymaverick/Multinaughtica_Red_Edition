@@ -59,8 +59,8 @@ internal static partial class LoggerExtensions
         logger.ZLog(LogLevel.Error, exception, ref zLogger, context, memberName, filePath, lineNumber);
     }
 
-    [ZLoggerMessage(Level = LogLevel.Information, Message = "Starting Nitrox server {ReleasePhase} v{Version} for {GameName}")]
-    public static partial void LogServerStarting(this ILogger logger, string releasePhase, Version version, string gameName);
+    [ZLoggerMessage(Level = LogLevel.Information, Message = "Starting Multinaughtica Red Edition server {Version} (Nitrox {NitroxVersion}) for {GameName}")]
+    public static partial void LogServerStarting(this ILogger logger, string version, Version nitroxVersion, string gameName);
 
     [ZLoggerMessage(Level = LogLevel.Information, Message = "Build: {Build}, connection key {ConnectionKey}")]
     public static partial void LogBuildIdentity(this ILogger logger, string build, string connectionKey);

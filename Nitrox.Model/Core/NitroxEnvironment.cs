@@ -21,18 +21,6 @@ public static class NitroxEnvironment
     public static Version Version => ExecutingAssembly.GetName().Version ?? new Version(1, 0);
 
     /// <summary>
-    ///     The number of this build of the co-op fork (the <c>CoopBuild</c> property of Directory.Build.props), or an empty text for a build that is not the fork.
-    /// </summary>
-    public static string CoopBuild => ExecutingAssembly.GetMetaData(nameof(CoopBuild)) ?? "";
-
-    public static bool IsCoopBuild => CoopBuild.Length > 0;
-
-    /// <summary>
-    ///     The version as the players see and compare it: <c>1.9.0.0-coop.1</c> for the co-op fork, the plain version otherwise.
-    /// </summary>
-    public static string CoopVersion => IsCoopBuild ? $"{Version}-coop.{CoopBuild}" : Version.ToString();
-
-    /// <summary>
     ///     The full name of this fork, shown where the launcher and the game name the software.
     /// </summary>
     public const string FORK_NAME = "Multinaughtica Red Edition";
@@ -43,25 +31,30 @@ public static class NitroxEnvironment
     public const string FORK_SHORT_NAME = "MRE";
 
     /// <summary>
-    ///     The release version of this fork (the <c>MreVersion</c> property of Directory.Build.props, e.g. <c>1.9.0.1</c>), or an empty text for a build without it.
+    ///     The release version of this fork (the <c>MreVersion</c> property of Directory.Build.props, e.g. <c>1.9.0.3</c>), or an empty text for a build without it
+    ///     (stock Nitrox). This one number is raised for every release; the zip, the launcher, the server and the game all show it, and the connection key holds it.
     /// </summary>
     public static string MreVersion => ExecutingAssembly.GetMetaData(nameof(MreVersion)) ?? "";
 
     /// <summary>
-    ///     The version as the players read it: <c>1.9.0.1 MRE</c>. Only for display: the check between players and server uses <see cref="CoopVersion" />.
+    ///     True for a build of this fork (it carries an <see cref="MreVersion" />).
     /// </summary>
-    public static string DisplayVersion => MreVersion.Length > 0 ? $"{MreVersion} {FORK_SHORT_NAME}" : CoopVersion;
+    public static bool IsCoopBuild => MreVersion.Length > 0;
 
     /// <summary>
-    ///     The version with the details needed to tell two builds apart: <c>1.9.0.1 MRE (build 18, dac93a8)</c>.
+    ///     The version as the players read it: <c>1.9.0.3 MRE</c> (the plain Nitrox version for a build that is not the fork).
+    /// </summary>
+    public static string DisplayVersion => IsCoopBuild ? $"{MreVersion} {FORK_SHORT_NAME}" : Version.ToString();
+
+    /// <summary>
+    ///     The version with the details needed to tell two builds of the same release apart: <c>1.9.0.3 MRE (dac93a8)</c>, with <c>InDev</c> for a Debug build.
     /// </summary>
     public static string VersionInfo
     {
         get
         {
-            string build = IsCoopBuild ? $"build {CoopBuild}, " : "";
             string phase = IsReleaseMode ? "" : $"{ReleasePhase}, ";
-            return $"{DisplayVersion} ({phase}{build}{GitShortHash})";
+            return $"{DisplayVersion} ({phase}{GitShortHash})";
         }
     }
 

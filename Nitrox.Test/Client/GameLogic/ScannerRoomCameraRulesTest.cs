@@ -33,4 +33,33 @@ public class ScannerRoomCameraRulesTest
     {
         ScannerRoomCameraRules.ShouldRemoveWithRoom(cameraHasNitroxId: false, cameraIsDocked: true).Should().BeFalse();
     }
+
+    [TestMethod]
+    public void TheDocksAreNumberedByTheirPlaceInTheRoomWhateverOrderTheyAreFoundIn()
+    {
+        // the same two docks, found in either order: the one with the smaller x is dock 0 on every client
+        ScannerRoomCameraRules.OrderDocks([(2.5f, -1f, 0f), (-2.5f, -1f, 0f)]).Should().Equal(1, 0);
+        ScannerRoomCameraRules.OrderDocks([(-2.5f, -1f, 0f), (2.5f, -1f, 0f)]).Should().Equal(0, 1);
+    }
+
+    [TestMethod]
+    public void ATinyDifferenceInAPositionDoesNotChangeTheOrder()
+    {
+        // same x on both clients up to the last digits: z decides, not the float noise in x
+        ScannerRoomCameraRules.OrderDocks([(0.00001f, 0f, 3f), (0f, 0f, -3f)]).Should().Equal(1, 0);
+        ScannerRoomCameraRules.OrderDocks([(0f, 0f, 3f), (0.00001f, 0f, -3f)]).Should().Equal(1, 0);
+    }
+
+    [TestMethod]
+    public void NoDocksGiveNoOrder()
+    {
+        ScannerRoomCameraRules.OrderDocks([]).Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void ACameraThisPlayerFliesIsNotMovedByAnotherPlayersLetGo()
+    {
+        ScannerRoomCameraRules.ShouldPutReceivedState(controlledHere: true).Should().BeFalse();
+        ScannerRoomCameraRules.ShouldPutReceivedState(controlledHere: false).Should().BeTrue();
+    }
 }

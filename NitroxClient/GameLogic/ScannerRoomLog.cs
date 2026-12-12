@@ -42,6 +42,7 @@ public static class ScannerRoomLog
     public static void OnJoiningServer()
     {
         Leaving = false;
+        ScannerRoomCameraSync.Clear();
     }
 
     public static void OnLeftServer()

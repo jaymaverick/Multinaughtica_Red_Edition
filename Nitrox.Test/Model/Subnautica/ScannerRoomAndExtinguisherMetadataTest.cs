@@ -1,6 +1,7 @@
 using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using Nitrox.Model.DataStructures;
+using Nitrox.Model.DataStructures.Unity;
 using Nitrox.Model.Packets;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
@@ -44,6 +45,61 @@ public class ScannerRoomAndExtinguisherMetadataTest
 
         scanner.Metadata.Should().BeOfType<MapRoomMetadata>().Which.TypeToScan.Should().Be(new NitroxTechType("Magnetite"));
         extinguisher.Metadata.Should().BeOfType<FireExtinguisherMetadata>().Which.Fuel.Should().Be(12.25f);
+    }
+
+    private static MapRoomMetadata WithTwoCameras() => new(new NitroxTechType("Quartz"),
+                                                           [
+                                                               new MapRoomMetadata.CameraState(0, true, NitroxVector3.Zero, NitroxQuaternion.Identity),
+                                                               new MapRoomMetadata.CameraState(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f))
+                                                           ]);
+
+    [TestMethod]
+    public void WhereTheDockCamerasAreTravelsWithTheRoom()
+    {
+        Packet.InitSerializer();
+        EntityMetadataUpdate packet = new(new NitroxId(), WithTwoCameras());
+
+        EntityMetadataUpdate received = (EntityMetadataUpdate)Packet.Deserialize(packet.Serialize());
+
+        received.NewValue.Should().BeOfType<MapRoomMetadata>().Which.Cameras.Should().BeEquivalentTo(WithTwoCameras().Cameras);
+    }
+
+    [TestMethod]
+    public void ACameraMovedTravelsInAPacket()
+    {
+        Packet.InitSerializer();
+        NitroxId roomId = new();
+        MapRoomMetadata.CameraState state = new(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f));
+
+        MapRoomCameraMoved received = (MapRoomCameraMoved)Packet.Deserialize(new MapRoomCameraMoved(roomId, state).Serialize());
+
+        received.RoomId.Should().Be(roomId);
+        received.State.Should().BeEquivalentTo(state);
+    }
+
+    [TestMethod]
+    public void WhereTheDockCamerasAreIsKeptInTheSave()
+    {
+        ServerJsonSerializer serializer = new(NullLogger<ServerJsonSerializer>.Instance);
+
+        EntityMetadataHolder scanner = RoundTrip(serializer, WithTwoCameras());
+
+        MapRoomMetadata loaded = scanner.Metadata.Should().BeOfType<MapRoomMetadata>().Which;
+        loaded.TypeToScan.Should().Be(new NitroxTechType("Quartz"));
+        loaded.Cameras.Should().BeEquivalentTo(WithTwoCameras().Cameras);
+    }
+
+    [TestMethod]
+    public void TheSameDockKeepsOnlyItsLastState()
+    {
+        MapRoomMetadata.CameraState back = new(1, true, NitroxVector3.Zero, NitroxQuaternion.Identity);
+
+        MapRoomMetadata updated = MapRoomMetadata.WithCamera(WithTwoCameras(), back);
+
+        updated.TypeToScan.Should().Be(new NitroxTechType("Quartz"));
+        updated.Cameras.Should().HaveCount(2);
+        updated.Cameras[1].Should().BeEquivalentTo(back);
+        MapRoomMetadata.WithCamera(null, back).Cameras.Should().ContainSingle();
     }
 
     private static EntityMetadataHolder RoundTrip(ServerJsonSerializer serializer, EntityMetadata metadata)

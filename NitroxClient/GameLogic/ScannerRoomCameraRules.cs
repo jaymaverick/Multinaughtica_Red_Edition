@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace NitroxClient.GameLogic;
 
 /// <summary>
@@ -21,5 +25,34 @@ public static class ScannerRoomCameraRules
     public static bool ShouldRemoveWithRoom(bool cameraHasNitroxId, bool cameraIsDocked)
     {
         return !cameraHasNitroxId && !cameraIsDocked;
+    }
+
+    /// <summary>
+    /// Positions closer than this (in metres, in the room's frame) count as equal when the docks are ordered: two clients build the same room, but a float can differ in its last digits.
+    /// </summary>
+    public const float DOCK_ORDER_STEP = 0.1f;
+
+    /// <summary>
+    /// The order of a room's docks that every client agrees on (the dock numbers of <c>MapRoomMetadata.CameraState</c>): by their position in the room's own frame, x first, then z, then y,
+    /// each rounded to <see cref="DOCK_ORDER_STEP" />. Returns the indices of <paramref name="localPositions" /> in that order.
+    /// </summary>
+    public static List<int> OrderDocks(IReadOnlyList<(float X, float Y, float Z)> localPositions)
+    {
+        static long Step(float value) => (long)Math.Round(value / DOCK_ORDER_STEP);
+
+        return Enumerable.Range(0, localPositions.Count)
+                         .OrderBy(index => Step(localPositions[index].X))
+                         .ThenBy(index => Step(localPositions[index].Z))
+                         .ThenBy(index => Step(localPositions[index].Y))
+                         .ThenBy(index => index)
+                         .ToList();
+    }
+
+    /// <summary>
+    /// Where another player left a dock camera is put on this client's copy, unless this player is flying that copy right now (their own let-go will tell the others where it ends up).
+    /// </summary>
+    public static bool ShouldPutReceivedState(bool controlledHere)
+    {
+        return !controlledHere;
     }
 }

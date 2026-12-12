@@ -64,6 +64,12 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
                 await SendUpdateToVisiblePlayersAsync(context, new EntityMetadataUpdate(packet.Id, StoreDrone(entity, reportedDrone)), entity);
                 return;
             }
+            else if (packet.NewValue is MapRoomMetadata reportedRoom)
+            {
+                // A report of a scanner room is its scan target; where its dock cameras are is changed by MapRoomCameraMoved only, so the server's camera states stay (see MapRoomMetadata.KeepCameras).
+                // The others get the report as it is: a client puts only the cameras that are listed, and the report lists none
+                entity.Metadata = MapRoomMetadata.KeepCameras(entity.Metadata as MapRoomMetadata, reportedRoom);
+            }
             else
             {
                 entity.Metadata = packet.NewValue;

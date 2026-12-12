@@ -18,5 +18,7 @@ public sealed partial class MapRoomCameraDocking_Start_Patch : NitroxPatch, IDyn
         MapRoomCameraBatteries.InstallLocalDefault(__instance.camera, __instance.deserialized);
         ScannerRoomLog.DockMadeCamera(__instance);
         ScannerRoomCameras.KeepLocal(__instance.camera);
+        // shared cameras: the camera is this dock's, and goes where the server last said this dock's camera is
+        ScannerRoomCameraSync.DockMadeCamera(__instance);
     }
 }

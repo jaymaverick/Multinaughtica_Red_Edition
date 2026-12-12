@@ -33,6 +33,12 @@ public class BaseLeakEntitySpawner : SyncEntitySpawner<BaseLeakEntity>
         }
 
         BaseLeakManager baseLeakManager = baseHullStrength.gameObject.EnsureComponent<BaseLeakManager>();
+        // A crack this client did not know yet (a new crack of the player who simulates the hull, or one stored on the server put back): where it lands can be compared with where
+        // it was made. The updates of a crack this client knows already (each step of a weld) are not logged, and a resync logs the cracks it puts back itself
+        if (!baseLeakManager.TryGetAbsoluteCellId(baseLeakManager.Absolute(entity.RelativeCell.ToUnity()), out NitroxId knownId) || knownId != entity.Id)
+        {
+            Log.Info($"[BaseCracks] crack {entity.Id} from the server put on base {entity.ParentId} at {baseLeakManager.DescribeCell(entity.RelativeCell.ToUnity())}, health {entity.Health:F0}");
+        }
         baseLeakManager.EnsureLeak(entity.RelativeCell.ToUnity(), entity.Id, entity.Health);
         return true;
     }

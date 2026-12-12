@@ -7,6 +7,7 @@ using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Bases;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Packets.Processors.Core;
 using NitroxClient.GameLogic;
@@ -162,6 +163,7 @@ internal sealed class BuildingResyncProcessor(Entities entities, EntityMetadataM
     private IEnumerator OverwriteBase(Base @base, BuildEntity buildEntity)
     {
         Log.Info($"[Base RESYNC] Overwriting base with id {buildEntity.Id}");
+        LogResyncedBase(@base, buildEntity);
         ClearBaseChildren(@base);
         // Frame to let all children be deleted properly
         yield return Yielders.WaitForEndOfFrame;
@@ -180,10 +182,30 @@ internal sealed class BuildingResyncProcessor(Entities entities, EntityMetadataM
                     yield return InteriorPieceEntitySpawner.RestoreMapRoom(@base, mapRoomEntity, entities, entityMetadataManager);
                     break;
                 case BaseLeakEntity baseLeakEntity:
+                    Log.Info($"[Resync] base {buildEntity.Id}: crack {baseLeakEntity.Id} put back at cell {baseLeakEntity.RelativeCell}, health {baseLeakEntity.Health:F0}");
                     yield return entities.SpawnEntityAsync(baseLeakEntity, true);
                     break;
             }
         }
+    }
+
+    /// <summary>
+    ///     [Resync]: what the server holds for a base that is rebuilt from it (its pieces, cracks and water) and the water this client had, so that a base that floods or dries
+    ///     after a resync can be traced to the stored state.
+    /// </summary>
+    private static void LogResyncedBase(Base @base, BuildEntity buildEntity)
+    {
+        int pieces = buildEntity.ChildEntities.Count(entity => entity is InteriorPieceEntity or ModuleEntity or MapRoomEntity or MoonpoolEntity);
+        int cracks = buildEntity.ChildEntities.OfType<BaseLeakEntity>().Count();
+        float storedWater = buildEntity.Metadata is BaseFloodMetadata flood ? BaseFloodRules.Sum(flood.FlatValueGrid) : 0f;
+        string localWater = "unknown";
+        BaseFloodSim baseFloodSim = @base.GetComponent<BaseFloodSim>();
+        if (baseFloodSim && baseFloodSim.IsInitialized())
+        {
+            baseFloodSim.OnProtoSerialize(null);
+            localWater = BaseFloodRules.Sum(baseFloodSim.flatValueGrid).ToString("F2");
+        }
+        Log.Info($"[Resync] base {buildEntity.Id}: the server has {pieces} pieces and modules, {cracks} cracks, water {storedWater:F2}; this client had water {localWater}");
     }
 
     private IEnumerator OverwriteModule(Constructable constructable, ModuleEntity moduleEntity)

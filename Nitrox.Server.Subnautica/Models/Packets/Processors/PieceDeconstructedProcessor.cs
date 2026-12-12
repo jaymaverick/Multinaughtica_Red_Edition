@@ -11,6 +11,8 @@ internal sealed class PieceDeconstructedProcessor(BuildingManager buildingManage
         {
             packet.BaseData = null;
             await SendToOtherPlayersWithOperationIdAsync(context, packet, operationId);
+            // The cracks and water of the removed piece have no piece under them any more: a later piece in the same cell would get them back
+            await BuildingManager.RemoveLeftoversAsync(packet.BaseId, $"{context.Sender.Name} deconstructed piece {packet.PieceId}");
         }
     }
 }

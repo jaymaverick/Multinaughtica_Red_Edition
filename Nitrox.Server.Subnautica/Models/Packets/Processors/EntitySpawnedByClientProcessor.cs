@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
@@ -41,6 +42,8 @@ internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager
         {
             worldEntityManager.StopTrackingEntity(previousWorldEntity);
         }
+
+        LogCrack(context.Sender, entity);
 
         // If the entity already exists in the registry, it is fine to update.  This is a normal case as the player
         // may have an item in their inventory (that the registry knows about) then wants to spawn it into the world.
@@ -137,6 +140,26 @@ internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager
         if (packet.OnlyIfNew && packet.Entity is WorldEntity worldEntity && SimulationWhitelist.MovementWhitelist.Contains(worldEntity.TechType))
         {
             worldEntity.SpawnedByServer = true;
+        }
+    }
+
+    /// <summary>
+    ///     A crack of a base (sent by the player whose game simulates the base's hull) is logged when it is new or loses health, with the tag [BaseCracks]. The many small heals of a
+    ///     weld are not; the end of a repair is logged by <see cref="LeakRepairedProcessor" />.
+    /// </summary>
+    private void LogCrack(Player sender, Entity entity)
+    {
+        if (entity is not BaseLeakEntity crack)
+        {
+            return;
+        }
+        if (!entityRegistry.TryGetEntityById(crack.Id, out BaseLeakEntity known))
+        {
+            logger.ZLogInformation($"[BaseCracks] new crack {crack.Id} on base {crack.ParentId} at cell {crack.RelativeCell}, health {crack.Health:F0}, from {sender.Name}");
+        }
+        else if (crack.Health < known.Health)
+        {
+            logger.ZLogInformation($"[BaseCracks] crack {crack.Id} on base {crack.ParentId} at cell {crack.RelativeCell} worse, health {known.Health:F0} -> {crack.Health:F0}, from {sender.Name}");
         }
     }
 }

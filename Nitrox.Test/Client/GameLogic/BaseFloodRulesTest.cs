@@ -92,4 +92,16 @@ public class BaseFloodRulesTest
         BaseFloodRules.Sum([]).Should().Be(0f);
         BaseFloodRules.Sum(twoCellsWet).Should().Be(1.5f);
     }
+
+    [TestMethod]
+    public void OnlyTheStartAndTheEndOfAFloodAreLogged()
+    {
+        BaseFloodRules.DescribeWetnessChange(0f, 1.5f).Should().StartWith("starts to flood");
+        BaseFloodRules.DescribeWetnessChange(20f, 0f).Should().StartWith("is dry again");
+        // Water that rises or drains without the base becoming dry is not news
+        BaseFloodRules.DescribeWetnessChange(1.5f, 20f).Should().BeNull();
+        BaseFloodRules.DescribeWetnessChange(0f, 0f).Should().BeNull();
+        // Tiny remainders of the draining are dry
+        BaseFloodRules.DescribeWetnessChange(0f, BaseFloodRules.WET_SUM / 2f).Should().BeNull();
+    }
 }

@@ -179,6 +179,7 @@ public sealed partial class Constructable_Construct_Patch : NitroxPatch, IDynami
             BuildingHandler.Main.EnsureTracker(entityId).ResetToId();
 
             Resolve<IPacketSender>().Send(new PlaceBase(entityId, BuildEntitySpawner.From(targetBase, Resolve<EntityMetadataManager>())));
+            Log.Info($"[Building] finished unfinished piece {entityId} as the first piece of a new base, sent to the server");
         }
 
         if (moduleObject)
@@ -207,5 +208,6 @@ public sealed partial class Constructable_Construct_Patch : NitroxPatch, IDynami
 
         // TODO: (for server-side) Find a way to optimize this (maybe by copying BaseGhost.Finish() => Base.CopyFrom)
         Resolve<IPacketSender>().Send(updateBase);
+        Log.Info($"[Building] finished unfinished piece {pieceId} on base {baseId}{(builtPieceEntity != null ? $" as {builtPieceEntity.Id} ({builtPieceEntity.TechType})" : "")}, operation {operationId}, sent to the server");
     }
 }

@@ -34,13 +34,21 @@ public class BaseFloodMetadataProcessor : EntityMetadataProcessor<BaseFloodMetad
             Log.Debug($"[{nameof(BaseFloodMetadataProcessor)}] Water grid of {metadata.FlatValueGrid?.Length ?? 0} cells does not fit the {baseFloodSim.shape.Size} cells of {gameObject.name}, ignored");
             return;
         }
+        float incomingSum = BaseFloodRules.Sum(metadata.FlatValueGrid);
 
         // Refresh flatValueGrid from the simulated state, the sum is what this client has now
         baseFloodSim.OnProtoSerialize(null);
         bool localIsHolder = gameObject.TryGetNitroxId(out NitroxId baseId) && Resolve<SimulationOwnership>().HasAnyLockType(baseId);
-        if (!BaseFloodRules.ShouldApply(baseFloodSim.shape.Size, metadata.FlatValueGrid, BaseFloodRules.Sum(baseFloodSim.flatValueGrid), localIsHolder))
+        float localSum = BaseFloodRules.Sum(baseFloodSim.flatValueGrid);
+        if (!BaseFloodRules.ShouldApply(baseFloodSim.shape.Size, metadata.FlatValueGrid, localSum, localIsHolder))
         {
             return;
+        }
+        string wetnessChange = BaseFloodRules.DescribeWetnessChange(localSum, incomingSum);
+        if (wetnessChange != null)
+        {
+            // [BaseWater]: the water of another player's simulation (or the stored water of a join or resync) made this base flooded or dry here
+            Log.Info($"[BaseWater] base {(baseId != null ? baseId.ToString() : gameObject.name)} {wetnessChange} with the water {(localIsHolder ? "stored on the server" : "of the player who simulates it")}");
         }
 
         baseFloodSim.flatValueGrid = metadata.FlatValueGrid;

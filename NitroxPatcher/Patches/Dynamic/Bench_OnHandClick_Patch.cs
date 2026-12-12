@@ -42,6 +42,10 @@ public sealed partial class Bench_OnHandClick_Patch : NitroxPatch, IDynamicPatch
     {
         Bench bench = context.Target;
 
+        // [Chairs]: who sits where, and whether the chair was free; a chair stays taken until its exclusive lock is given up when the player stands (Bench_ExitSittingMode_Patch)
+        Constructable constructable = bench.GetComponentInParent<Constructable>();
+        Log.Info($"[Chairs] sit down on {bench.name} {id}{(constructable && !constructable.constructed ? " (not fully built here)" : "")}: {(lockAcquired ? "the chair is free, sitting down" : "another player has it, refused")}");
+
         if (lockAcquired)
         {
             skipPrefix = true;

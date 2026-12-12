@@ -1,6 +1,7 @@
 using NitroxClient.Communication;
 using NitroxClient.GameLogic.FMOD;
 using NitroxClient.GameLogic.Spawning.Metadata.Processor.Abstract;
+using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using UnityEngine;
@@ -38,8 +39,15 @@ public class SeamothMetadataProcessor : VehicleMetadataProcessor<SeamothMetadata
     private void SetLights(SeaMoth seamoth, bool lightsOn)
     {
         ToggleLights toggleLights = seamoth.toggleLights;
+        bool wasOn = toggleLights.GetLightsActive();
 
-        if (lightsOn == toggleLights.GetLightsActive())
+        // What the server has: a copy that changes its lights on its own is put back to it (SeaMoth_onLightsToggled_Patch)
+        if (seamoth.TryGetNitroxId(out NitroxId id) && VehicleLightsState.Remember(id, lightsOn))
+        {
+            Log.Info($"[VehicleLights] Seamoth {id}: the server has the lights {(lightsOn ? "on" : "off")}, this client had them {(wasOn ? "on" : "off")}{(toggleLights.lightsParent ? $" (lamps shown: {toggleLights.lightsParent.activeSelf})" : "")}");
+        }
+
+        if (lightsOn == wasOn)
         {
             // Lights are already in the desired state, nothing to do.
             return;

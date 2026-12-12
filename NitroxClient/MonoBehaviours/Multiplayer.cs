@@ -15,6 +15,7 @@ using NitroxClient.MonoBehaviours.Discord;
 using NitroxClient.MonoBehaviours.Gui.InGame;
 using NitroxClient.MonoBehaviours.Gui.MainMenu.ServerJoin;
 using Nitrox.Model.Core;
+using Nitrox.Model.Packets;
 using Nitrox.Model.Packets.Core;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Packets.Processors.Core;
@@ -38,6 +39,11 @@ namespace NitroxClient.MonoBehaviours
         private GameLogic.Terrain terrain;
 
         public bool InitialSyncCompleted { get; set; }
+
+        /// <summary>
+        ///     Holds back the packets about world objects that arrive while this client is still joining (<see cref="JoinPacketGate" />).
+        /// </summary>
+        public JoinPacketGate JoinGate { get; } = new();
 
         /// <summary>
         ///     True if multiplayer is loaded and client is connected to a server.
@@ -101,6 +107,7 @@ namespace NitroxClient.MonoBehaviours
             if (Active)
             {
                 Main.InitialSyncCompleted = false;
+                Main.JoinGate.Reset();
                 // (a flag of an earlier session must not let an Aurora update through before the snapshot of this one)
                 GameLogic.StoryManager.AuroraSnapshotApplied = false;
                 GameLogic.StoryManager.PendingAuroraUpdate.Clear();
@@ -139,22 +146,40 @@ namespace NitroxClient.MonoBehaviours
 
         public void ProcessPackets()
         {
-            packetReceiver.ConsumePackets(static (packet, context) =>
+            // The world packets kept during the initial sync are handled before any packet that came after them
+            if (InitialSyncCompleted && JoinGate.ReplayPending)
             {
-                try
+                foreach (Packet deferredPacket in JoinGate.TakeDeferred())
                 {
-                    PacketProcessorsInvoker.Entry processor = context.processorInvoker.GetProcessor(packet.GetType());
-                    if (processor == null)
-                    {
-                        throw new Exception($"Failed to find packet processor for packet {packet.GetType()}");
-                    }
-                    processor.Execute(context.packetProcessorContext, packet).ContinueWithHandleError();
+                    ProcessPacket(deferredPacket, processorInvoker, packetProcessorContext);
                 }
-                catch (Exception ex)
+            }
+
+            packetReceiver.ConsumePackets(static (packet, self) =>
+            {
+                if (self.JoinGate.Admit(packet, self.InitialSyncCompleted) != JoinPacketGate.Decision.Process)
                 {
-                    Log.Error(ex, $"Error trying to process packet {packet}");
+                    return;
                 }
-            }, (processorInvoker, packetSender, packetProcessorContext));
+                ProcessPacket(packet, self.processorInvoker, self.packetProcessorContext);
+            }, this);
+        }
+
+        private static void ProcessPacket(Packet packet, PacketProcessorsInvoker processorInvoker, ClientProcessorContext packetProcessorContext)
+        {
+            try
+            {
+                PacketProcessorsInvoker.Entry processor = processorInvoker.GetProcessor(packet.GetType());
+                if (processor == null)
+                {
+                    throw new Exception($"Failed to find packet processor for packet {packet.GetType()}");
+                }
+                processor.Execute(packetProcessorContext, packet).ContinueWithHandleError();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Error trying to process packet {packet}");
+            }
         }
 
         public IEnumerator StartSession()

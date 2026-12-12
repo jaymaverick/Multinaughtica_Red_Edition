@@ -30,6 +30,8 @@ internal sealed class InitialPlayerSyncProcessor(IEnumerable<IInitialSyncProcess
         // An Aurora update that reached this client before the snapshot is older than the snapshot, one that arrives while the processors run is newer (StoryManager.PendingAuroraUpdate)
         StoryManager.AuroraSnapshotApplied = false;
         StoryManager.PendingAuroraUpdate.Clear();
+        // The world packets that came before this snapshot are in it, the ones that come while the processors run are kept until they are done (JoinPacketGate)
+        Multiplayer.Main.JoinGate.OnSnapshotReceived();
 
         loadingMultiplayerWaitItem = WaitScreen.Add(Language.main.Get("Nitrox_SyncingWorld"));
         Log.InGame(Language.main.Get("Nitrox_SyncingWorld"));

@@ -191,16 +191,14 @@ public static class BaseLeftoverRules
         /// <summary>Water outside the pieces was set to 0 (the returned grid).</summary>
         Cleaned,
         /// <summary>The water grid has another size than the base: it belongs to another layout, clients ignore it already, it is left as it is.</summary>
-        OtherLayout,
-        /// <summary>Most of the water is outside the pieces: the layout and the water disagree more than a removed room explains, it is left as it is (and logged).</summary>
-        Disagrees
+        OtherLayout
     }
 
     /// <summary>
     ///     Sets the water of the cells without a piece to 0. Returns a new grid only for <see cref="WaterCleanResult.Cleaned" />, otherwise the given one.
     /// </summary>
     /// <param name="wetCells">The cells with water before the cleaning.</param>
-    /// <param name="clearedCells">The cells whose water was (or, for <see cref="WaterCleanResult.Disagrees" />, would have been) set to 0.</param>
+    /// <param name="clearedCells">The cells whose water was set to 0.</param>
     public static WaterCleanResult CleanWater(BaseCellGrid grid, float[] water, out float[] cleaned, out int wetCells, out int clearedCells)
     {
         cleaned = water;
@@ -231,13 +229,8 @@ public static class BaseLeftoverRules
         {
             return WaterCleanResult.Unchanged;
         }
-        // A removed room takes its own water with it; when more than half of all the water would go, the stored layout and water do not fit each other (a newer layout than water
-        // of the same size, or an order of the cells that is not the one read from the save): better leave the water than empty a flooded base that is really flooded
-        if (clearedCells * 2 > wetCells)
-        {
-            return WaterCleanResult.Disagrees;
-        }
-
+        // Water is cleaned however much of it lies outside the pieces: a removed room holds most of the water of a small base, and water in a cell without a piece can never drain
+        // (a base kept 1.00 of water in an empty cell until a corridor was built there). The cell orders were checked against real saves (every wet cell of a flooded base in a piece).
         cleaned = (float[])water.Clone();
         for (int i = 0; i < cleaned.Length; i++)
         {

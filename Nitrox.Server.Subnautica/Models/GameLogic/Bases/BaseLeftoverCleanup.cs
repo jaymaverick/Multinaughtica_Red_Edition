@@ -66,15 +66,10 @@ internal static class BaseLeftoverCleanup
 
         if (buildEntity.Metadata is BaseFloodMetadata { FlatValueGrid: { } water })
         {
-            switch (BaseLeftoverRules.CleanWater(grid, water, out float[] cleaned, out int wetCells, out int clearedCells))
+            if (BaseLeftoverRules.CleanWater(grid, water, out float[] cleaned, out int wetCells, out int clearedCells) == BaseLeftoverRules.WaterCleanResult.Cleaned)
             {
-                case BaseLeftoverRules.WaterCleanResult.Cleaned:
-                    buildEntity.Metadata = new BaseFloodMetadata(cleaned);
-                    logger.ZLogInformation($"{LOG_TAG} {when}: water of base {buildEntity.Id} removed from {clearedCells} of its {wetCells} wet cells, those cells have no piece");
-                    break;
-                case BaseLeftoverRules.WaterCleanResult.Disagrees:
-                    logger.ZLogWarning($"{LOG_TAG} {when}: {clearedCells} of the {wetCells} wet cells of base {buildEntity.Id} have no piece; that is too many to be a removed room, the water is left as it is");
-                    break;
+                buildEntity.Metadata = new BaseFloodMetadata(cleaned);
+                logger.ZLogInformation($"{LOG_TAG} {when}: water of base {buildEntity.Id} removed from {clearedCells} of its {wetCells} wet cells, those cells have no piece");
             }
         }
 

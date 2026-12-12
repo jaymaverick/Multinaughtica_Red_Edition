@@ -128,7 +128,7 @@ public class BaseLeftoverRulesTest
     }
 
     [TestMethod]
-    public void WaterThatMostlyLiesOutsideThePiecesIsLeftAsItIs()
+    public void WaterThatMostlyLiesOutsideThePiecesIsCleanedToo()
     {
         BaseCellGrid grid = Grid(Cells((1, 1, 1, ROOM)));
         float[] water = new float[grid.Size];
@@ -136,10 +136,13 @@ public class BaseLeftoverRulesTest
         water[WaterIndex(0, 0, 0)] = 1.5f;
         water[WaterIndex(3, 0, 2)] = 1.5f;
 
-        CleanWater(grid, water, out float[] cleaned, out int wetCells, out int clearedCells).Should().Be(WaterCleanResult.Disagrees);
-        cleaned.Should().BeSameAs(water);
+        // A removed room takes most of the water of a small base with it (9 of 12 wet cells in a test), and 1 wet cell of 1 without a piece never drains
+        CleanWater(grid, water, out float[] cleaned, out int wetCells, out int clearedCells).Should().Be(WaterCleanResult.Cleaned);
         wetCells.Should().Be(3);
         clearedCells.Should().Be(2);
+        cleaned[WaterIndex(1, 1, 1)].Should().Be(1.5f);
+        cleaned[WaterIndex(0, 0, 0)].Should().Be(0f);
+        cleaned[WaterIndex(3, 0, 2)].Should().Be(0f);
     }
 
     [TestMethod]

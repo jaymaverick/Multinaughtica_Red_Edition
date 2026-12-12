@@ -1,4 +1,5 @@
 using System.Reflection;
+using NitroxClient.GameLogic;
 using NitroxClient.MonoBehaviours.Cyclops;
 
 namespace NitroxPatcher.Patches.Dynamic;
@@ -19,6 +20,7 @@ public sealed partial class MapRoomCamera_OnPickedUp_Drone_Patch : NitroxPatch, 
 
     public static void Postfix(MapRoomCamera __instance, bool __state)
     {
+        ScannerRoomLog.PickedUp(__instance, __state);
         if (!__state && ScoutDrone.Of(__instance, out ScoutDrone drone) && drone.Bay)
         {
             drone.Bay.ReportPickedUp(drone);

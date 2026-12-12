@@ -1,4 +1,5 @@
 using System.Reflection;
+using NitroxClient.GameLogic;
 using NitroxClient.MonoBehaviours.Cyclops;
 using UnityEngine;
 
@@ -20,6 +21,11 @@ public sealed partial class MapRoomCameraDocking_UndockCamera_Drone_Patch : Nitr
     public static void Postfix(MapRoomCameraDocking __instance, MapRoomCamera __state)
     {
         DroneDockMarker marker = __instance.GetComponent<DroneDockMarker>();
+        if (__state && !marker)
+        {
+            ScannerRoomLog.Docked(__instance, __state, false);
+            ScannerRoomCameras.KeepLocal(__state);
+        }
         if (!__state || !marker || !ScoutDrone.Of(__state, out ScoutDrone drone))
         {
             return;

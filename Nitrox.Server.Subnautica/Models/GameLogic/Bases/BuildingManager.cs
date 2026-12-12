@@ -173,6 +173,7 @@ internal sealed class BuildingManager
         worldEntityManager.RemoveGlobalRootEntity(entity.Id);
         worldEntityManager.AddOrUpdateGlobalRootEntity(placeBase.BuildEntity);
         logger.ZLogInformation($"{LOG_TAG} unfinished piece {placeBase.FormerGhostId} finished as the first piece of new base {placeBase.BuildEntity.Id}");
+        LogMapRooms(placeBase.BuildEntity, "built as the first piece of new base");
         return true;
     }
 
@@ -222,6 +223,10 @@ internal sealed class BuildingManager
         {
             if (entityRegistry.TryGetEntityById(updatedMapRoom.Key, out MapRoomEntity childEntity))
             {
+                if (!childEntity.Cell.Equals(updatedMapRoom.Value))
+                {
+                    logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} room {childEntity.Id} of base {updateBase.BaseId} moved from cell {childEntity.Cell} to {updatedMapRoom.Value} (the base changed around it)");
+                }
                 childEntity.Cell = updatedMapRoom.Value;
             }
         }
@@ -229,6 +234,10 @@ internal sealed class BuildingManager
         if (updateBase.BuiltPieceEntity != null && updateBase.BuiltPieceEntity is GlobalRootEntity builtPieceEntity)
         {
             worldEntityManager.AddOrUpdateGlobalRootEntity(builtPieceEntity);
+            if (builtPieceEntity is MapRoomEntity builtMapRoom)
+            {
+                logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} {player.Name} built room {builtMapRoom.Id} in base {updateBase.BaseId} at cell {builtMapRoom.Cell}. The server stores the room, its scan target and its chips, not its cameras");
+            }
         }
 
         NitroxId transferFromId = updateBase.ChildrenTransfer.Item1;
@@ -285,13 +294,29 @@ internal sealed class BuildingManager
         }
     }
 
+    /// <summary>
+    /// [ScannerRoom]: the scanner rooms that a base has on the server, when the base is added or removed as a whole.
+    /// </summary>
+    private void LogMapRooms(BuildEntity buildEntity, string what)
+    {
+        if (buildEntity?.ChildEntities == null)
+        {
+            return;
+        }
+        foreach (MapRoomEntity mapRoom in buildEntity.ChildEntities.OfType<MapRoomEntity>())
+        {
+            logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} room {mapRoom.Id} at cell {mapRoom.Cell} {what} {buildEntity.Id}");
+        }
+    }
+
     public bool ReplaceBaseByGhost(BaseDeconstructed baseDeconstructed)
     {
-        if (!entityRegistry.TryGetEntityById(baseDeconstructed.FormerBaseId, out BuildEntity _))
+        if (!entityRegistry.TryGetEntityById(baseDeconstructed.FormerBaseId, out BuildEntity formerBase))
         {
             logger.ZLogError($"Trying to replace a non-registered build (BaseId: {baseDeconstructed.FormerBaseId})");
             return false;
         }
+        LogMapRooms(formerBase, "removed with its whole base");
 
         worldEntityManager.RemoveGlobalRootEntity(baseDeconstructed.FormerBaseId);
         worldEntityManager.AddOrUpdateGlobalRootEntity(baseDeconstructed.ReplacerGhost);
@@ -335,6 +360,10 @@ internal sealed class BuildingManager
         operationId = buildEntity.OperationId;
         // Most pieces (corridors, rooms, foundations) are only cells of the base, not entities of their own: then nothing was removed
         string removedPiece = removedEntity != null ? $" ({removedEntity.TechType})" : "";
+        if (removedEntity is MapRoomEntity removedMapRoom)
+        {
+            logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} {player.Name} deconstructed room {removedMapRoom.Id} of base {pieceDeconstructed.BaseId} at cell {removedMapRoom.Cell}, with {removedMapRoom.ChildEntities?.Count ?? 0} upgrade chips");
+        }
         logger.ZLogInformation($"{LOG_TAG} {player.Name} deconstructed piece {pieceDeconstructed.PieceId}{removedPiece} of base {pieceDeconstructed.BaseId} into unfinished piece {ghostEntity.Id}, operation {operationId}");
         return true;
     }

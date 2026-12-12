@@ -3,13 +3,16 @@ using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager, EntitySimulation entitySimulation, WorldEntityManager worldEntityManager, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry, CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter) : IAuthPacketProcessor<EntityDestroyed>
+internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager, EntitySimulation entitySimulation, WorldEntityManager worldEntityManager, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry, CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, ILogger<EntityDestroyedPacketProcessor> logger) : IAuthPacketProcessor<EntityDestroyed>
 {
+    private readonly ILogger<EntityDestroyedPacketProcessor> logger = logger;
     private readonly PlayerManager playerManager = playerManager;
     private readonly EntitySimulation entitySimulation = entitySimulation;
     private readonly WorldEntityManager worldEntityManager = worldEntityManager;
@@ -42,6 +45,15 @@ internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager
         {
             await cyclopsDroneArbiter.BroadcastEndedAsync(flew, CyclopsDroneSeatReason.DroneDestroyed);
             await context.SendToAllAsync(cyclopsDroneArbiter.StateOf(bayCyclopsId));
+        }
+
+        if (destroyed && ScannerRoomLogRules.IsScannerRoomCamera(entity))
+        {
+            logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} destroyed camera {packet.Id}, it was under {entity.ParentId?.ToString() ?? "nothing"}");
+        }
+        else if (destroyed && entity is MapRoomEntity)
+        {
+            logger.ZLogInformation($"{ScannerRoomLogRules.ROOM_TAG} {context.Sender.Name} destroyed room {packet.Id} of base {entity.ParentId?.ToString() ?? "none"}");
         }
 
         if (destroyed && entity != null)

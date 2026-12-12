@@ -112,7 +112,7 @@ public class CyclopsDroneHooksTest
         PlayerManager players = NoPlayers();
         WorldEntityManager worldEntityManager = new(packetSender, registry, null!, null!, Substitute.For<IProgressReporter>(), NullLogger<WorldEntityManager>.Instance);
         EntitySimulation simulation = new(packetSender, registry, worldEntityManager, new SimulationOwnershipData(), players, NullLogger<EntitySimulation>.Instance);
-        return (new EntityDestroyedPacketProcessor(players, simulation, worldEntityManager, new VehicleTowRegistry(packetSender), new SeamothRiderArbiter(packetSender), new CyclopsNavRegistry(packetSender), new CyclopsGunnerArbiter(packetSender), new CyclopsEngineerArbiter(packetSender), drones), packetSender);
+        return (new EntityDestroyedPacketProcessor(players, simulation, worldEntityManager, new VehicleTowRegistry(packetSender), new SeamothRiderArbiter(packetSender), new CyclopsNavRegistry(packetSender), new CyclopsGunnerArbiter(packetSender), new CyclopsEngineerArbiter(packetSender), drones, NullLogger<EntityDestroyedPacketProcessor>.Instance), packetSender);
     }
 
     [TestMethod]

@@ -41,6 +41,22 @@ public class WorldAuditTest
     }
 
     [TestMethod]
+    public void TheDuplicatesAreDescribedWithWhatClaimsThem()
+    {
+        PlaceholderGroupWorldEntity group = Group(1);
+        Kid(2, group);
+        WorldEntity replacement = Creature(2);
+        List<Entity> all = [group, replacement, Creature(3), Creature(3, x: 50f)];
+
+        List<string> described = WorldAudit.DescribeDuplicates(all, 10);
+
+        described.Should().HaveCount(WorldAudit.Run(all, IsCreature).DuplicateIds);
+        described.Should().Contain(line => line.StartsWith($"id {replacement.Id}: registered as WorldEntity") && line.Contains($"listed under PlaceholderGroupWorldEntity {group.Id}"));
+        WorldAudit.DescribeDuplicates(all, 1).Should().HaveCount(1);
+        WorldAudit.DescribeDuplicates([Creature(4)], 10).Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void TheSameIdTwiceInTheListIsADuplicateId()
     {
         List<Entity> all = [Creature(1), Creature(1, x: 50f)];

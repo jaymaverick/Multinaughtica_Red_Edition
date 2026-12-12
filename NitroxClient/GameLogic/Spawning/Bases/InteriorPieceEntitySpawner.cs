@@ -187,5 +187,11 @@ public class InteriorPieceEntitySpawner : EntitySpawner<InteriorPieceEntity>
             // The container tells the room that it changed and the room updates itself in its next frame; this is the same without the wait
             mapRoomFunctionality.UpdateScanRangeAndInterval();
         }
+
+        // the spawn of the chips takes frames: the room can be gone after it
+        if (mapRoomFunctionality)
+        {
+            ScannerRoomLog.RoomRestored(mapRoomFunctionality, mapRoomEntity.Cell.ToString(), upgrades.Count);
+        }
     }
 }

@@ -5,14 +5,16 @@ using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class PickupItemPacketProcessor(EntityRegistry entityRegistry, WorldEntityManager worldEntityManager, SimulationOwnershipData simulationOwnershipData)
+internal sealed class PickupItemPacketProcessor(EntityRegistry entityRegistry, WorldEntityManager worldEntityManager, SimulationOwnershipData simulationOwnershipData, ILogger<PickupItemPacketProcessor> logger)
     : IAuthPacketProcessor<PickupItem>
 {
+    private readonly ILogger<PickupItemPacketProcessor> logger = logger;
     private readonly EntityRegistry entityRegistry = entityRegistry;
     private readonly WorldEntityManager worldEntityManager = worldEntityManager;
     private readonly SimulationOwnershipData simulationOwnershipData = simulationOwnershipData;
@@ -35,6 +37,10 @@ internal sealed class PickupItemPacketProcessor(EntityRegistry entityRegistry, W
         if (recentPickups.TryGetValue(id, out (SessionId Picker, long Timestamp) recent) && recent.Picker != context.Sender.SessionId && now - recent.Timestamp < CONTESTED_PICKUP_WINDOW_MS &&
             entityRegistry.TryGetEntityById(id, out InventoryItemEntity winnerItem))
         {
+            if (ScannerRoomLogRules.IsScannerRoomCamera(packet.Item))
+            {
+                logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} picked up camera {id} a moment after another player: the first pickup counts, {context.Sender.Name} gets it shown in the other inventory");
+            }
             await context.ReplyAsync(new SpawnEntities(winnerItem, forceRespawn: true));
             return;
         }
@@ -57,6 +63,13 @@ internal sealed class PickupItemPacketProcessor(EntityRegistry entityRegistry, W
         }
 
         StopTrackingExistingWorldEntity(id);
+
+        if (ScannerRoomLogRules.IsScannerRoomCamera(packet.Item))
+        {
+            // A camera taken from a scanner room's dock has no id before the pickup: the server hears of it here for the first time, while every other player still has a camera in that dock
+            bool known = entityRegistry.TryGetEntityById(id, out Entity _);
+            logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} picked up camera {id} into {packet.Item.ParentId}, {(known ? "a camera the server knew" : "new to the server (taken from a dock: the other players keep their own camera in that dock)")}");
+        }
 
         entityRegistry.AddOrUpdate(packet.Item);
 

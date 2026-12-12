@@ -246,6 +246,10 @@ namespace NitroxClient.GameLogic
                 simulationOwnership.ApplyNewerSimulation(entity.Id);
 
                 MarkAsSpawned(entity);
+                if (entity.TechType?.Name == ScannerRoomLog.CAMERA_TECH_TYPE)
+                {
+                    ScannerRoomLog.CameraFromServer(entityResult.Get().Value, entity);
+                }
 
                 // Finding out about all children (can be hidden in the object's hierarchy or in a pending list)
 

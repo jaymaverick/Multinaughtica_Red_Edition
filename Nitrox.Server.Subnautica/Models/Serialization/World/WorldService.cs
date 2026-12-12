@@ -505,6 +505,13 @@ internal class WorldService : IHostedService
         {
             WorldAuditResult audit = WorldAudit.Run(entityRegistry.GetAllEntities(), DuplicateEntityRepair.IsMobileCreature);
             logger.ZLogInformation($"[WorldAudit] {audit}");
+            if (audit.DuplicateIds > 0)
+            {
+                foreach (string duplicate in WorldAudit.DescribeDuplicates(entityRegistry.GetAllEntities(), 10))
+                {
+                    logger.ZLogInformation($"[WorldAudit] duplicate {duplicate}");
+                }
+            }
         }
         catch (Exception ex)
         {

@@ -105,6 +105,7 @@ public class Items
         }
 
         NitroxId id = NitroxEntity.GetIdOrGenerateNew(gameObject);
+        ScannerRoomLog.Dropped(gameObject);
         Optional<EntityMetadata> metadata = entityMetadataManager.Extract(gameObject);
         PrefabIdentifier prefabIdentifier = gameObject.GetComponent<PrefabIdentifier>();
         if (!prefabIdentifier)

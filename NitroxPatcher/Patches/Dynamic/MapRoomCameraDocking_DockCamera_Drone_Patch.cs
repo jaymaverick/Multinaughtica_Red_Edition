@@ -1,4 +1,5 @@
 using System.Reflection;
+using NitroxClient.GameLogic;
 using NitroxClient.MonoBehaviours.Cyclops;
 
 namespace NitroxPatcher.Patches.Dynamic;
@@ -21,6 +22,12 @@ public sealed partial class MapRoomCameraDocking_DockCamera_Drone_Patch : Nitrox
     public static void Postfix(MapRoomCameraDocking __instance, MapRoomCamera camera)
     {
         DroneDockMarker marker = __instance.GetComponent<DroneDockMarker>();
+        if (!marker)
+        {
+            // a scanner room's dock (a Scout Drone was refused by the prefix and is left out by the log)
+            ScannerRoomLog.Docked(__instance, camera, true);
+            ScannerRoomCameras.KeepLocal(camera);
+        }
         if (marker && ScoutDrone.Of(camera, out ScoutDrone drone))
         {
             camera.transform.SetParent(__instance.transform, true);

@@ -23,10 +23,12 @@ public class MapRoomMetadataProcessor : EntityMetadataProcessor<MapRoomMetadata>
             return;
         }
 
+        TechType before = mapRoom.typeToScan;
         // The patch on StartScanning would send what was just received back
         using (PacketSuppressor<EntityMetadataUpdate>.Suppress())
         {
             mapRoom.StartScanning(typeToScan);
         }
+        ScannerRoomLog.TargetReceived(mapRoom, before, mapRoom.typeToScan);
     }
 }

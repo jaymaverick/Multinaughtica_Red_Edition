@@ -48,10 +48,6 @@
                 <_Parameter2>$(_GitShortHash)</_Parameter2>
             </AssemblyAttribute>
             <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-                <_Parameter1>CoopBuild</_Parameter1>
-                <_Parameter2>$(CoopBuild)</_Parameter2>
-            </AssemblyAttribute>
-            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
                 <_Parameter1>MreVersion</_Parameter1>
                 <_Parameter2>$(MreVersion)</_Parameter2>
             </AssemblyAttribute>
@@ -60,6 +56,13 @@
                 <_Parameter2>$(GameMinimumVersion)</_Parameter2>
             </AssemblyAttribute>
         </ItemGroup>
+
+        <!-- MreVersion is four numbers and starts with the Nitrox base of <Version>: 1.9.0.0 allows 1.9.0.1, 1.9.0.2, ... -->
+        <PropertyGroup>
+            <_NitroxBaseVersion>$([System.Version]::Parse('$(Version)').ToString(3))</_NitroxBaseVersion>
+        </PropertyGroup>
+        <Error Condition="'$(MreVersion)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(MreVersion)', '^\d+\.\d+\.\d+\.\d+$'))" Text="MreVersion in Directory.Build.props must be four numbers like 1.9.0.3 but is '$(MreVersion)'" />
+        <Error Condition="'$(MreVersion)' != '' and !$(MreVersion.StartsWith('$(_NitroxBaseVersion).'))" Text="MreVersion '$(MreVersion)' in Directory.Build.props must start with $(_NitroxBaseVersion), the Nitrox version of &lt;Version&gt;" />
 
         <ItemGroup>
             <_AllHexAttributes Include="@(AssemblyAttribute)" Condition="$([System.String]::new('%(AssemblyAttribute._Parameter1)').EndsWith('Hash'))" />

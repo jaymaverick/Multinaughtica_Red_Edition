@@ -78,7 +78,7 @@ internal static class LoggingBuilderExtensions
                                const int LEFT_AND_RIGHT_PADDING = 4;
                                const int PADDING_SPACING = 1;
                                const char PADDING_CHAR = '=';
-                               string headerLine = $"{NitroxEnvironment.AppName} {NitroxEnvironment.CoopVersion} {NitroxEnvironment.GitHash}";
+                               string headerLine = $"{NitroxEnvironment.FORK_NAME} server {NitroxEnvironment.VersionInfo}";
                                headerLine = $"{new string(' ', PADDING_SPACING)}{headerLine}";
                                return $"""
 

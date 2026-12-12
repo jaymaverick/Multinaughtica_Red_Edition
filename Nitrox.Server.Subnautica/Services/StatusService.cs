@@ -35,7 +35,7 @@ internal sealed class StatusService(
 
     public Task StartingAsync(CancellationToken cancellationToken)
     {
-        logger.LogServerStarting(NitroxEnvironment.ReleasePhase, NitroxEnvironment.Version, gameInfo.FullName);
+        logger.LogServerStarting(NitroxEnvironment.VersionInfo, NitroxEnvironment.Version, gameInfo.FullName);
         logger.LogBuildIdentity(CoopProtocol.Describe(), CoopProtocol.ConnectionKey);
         logger.LogGamePath(startOptions.Value.GamePath ?? "unknown");
         logger.LogSaveUsage(startOptions.Value.SaveName);

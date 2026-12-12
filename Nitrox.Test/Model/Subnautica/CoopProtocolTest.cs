@@ -114,7 +114,7 @@ public class CoopProtocolTest
     public void ConnectionKey_IsNotTheKeyOfStockNitroxAndNamesVersionAndFingerprint()
     {
         CoopProtocol.ConnectionKey.Should().NotBe(CoopProtocol.STOCK_CONNECTION_KEY);
-        CoopProtocol.ConnectionKey.Should().StartWith("nitrox-coop/").And.EndWith($"/{CoopProtocol.Fingerprint}").And.Contain(NitroxEnvironment.CoopVersion);
+        CoopProtocol.ConnectionKey.Should().StartWith("nitrox-coop/").And.EndWith($"/{CoopProtocol.Fingerprint}").And.Contain($"/{NitroxEnvironment.MreVersion}/");
     }
 
     [TestMethod]
@@ -131,6 +131,6 @@ public class CoopProtocolTest
     {
         CoopProtocol.DescribeRefusal(null).Should().Contain("stock Nitrox").And.Contain("same co-op zip");
         CoopProtocol.DescribeRefusal("").Should().Contain("stock Nitrox");
-        CoopProtocol.DescribeRefusal("nitrox-coop/1.9.0.0-coop.7/0123456789ab").Should().Contain("co-op 1.9.0.0-coop.7 (protocol 0123456789ab)").And.Contain(CoopProtocol.Describe());
+        CoopProtocol.DescribeRefusal("nitrox-coop/1.9.0.7/0123456789ab").Should().Contain("1.9.0.7 MRE (protocol 0123456789ab)").And.Contain(CoopProtocol.Describe());
     }
 }

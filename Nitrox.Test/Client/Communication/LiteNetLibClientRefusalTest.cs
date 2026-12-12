@@ -99,7 +99,7 @@ public class LiteNetLibClientRefusalTest
     [TestMethod]
     public async Task AServerOfAnotherCoopBuildIsNamed()
     {
-        const string OTHER_KEY = "nitrox-coop/1.9.0.0-coop.7/0123456789ab";
+        const string OTHER_KEY = "nitrox-coop/1.9.0.7/0123456789ab";
 
         Exception result = await ConnectToRefusingServer(request =>
         {
@@ -110,7 +110,7 @@ public class LiteNetLibClientRefusalTest
 
         ClientConnectionRejectedException refusal = result.Should().BeOfType<ClientConnectionRejectedException>().Subject;
         refusal.ServerKey.Should().Be(OTHER_KEY);
-        refusal.Message.Should().Contain("The server runs another build: co-op 1.9.0.0-coop.7 (protocol 0123456789ab)").And.Contain(CoopProtocol.Describe());
+        refusal.Message.Should().Contain("The server runs another build: 1.9.0.7 MRE (protocol 0123456789ab)").And.Contain(CoopProtocol.Describe());
     }
 
     [TestMethod]

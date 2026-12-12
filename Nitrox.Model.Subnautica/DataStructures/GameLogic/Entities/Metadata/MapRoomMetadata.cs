@@ -35,12 +35,11 @@ public class MapRoomMetadata : EntityMetadata
         // Constructor for serialization. Has to be "protected" for json serialization.
     }
 
-    public MapRoomMetadata(NitroxTechType typeToScan)
-    {
-        TypeToScan = typeToScan;
-    }
-
-    public MapRoomMetadata(NitroxTechType typeToScan, List<CameraState>? cameras)
+    /// <remarks>
+    /// The only public constructor, on purpose: the save's JSON serializer fills the get-only properties through it, matching its parameters by name. With a second public constructor it
+    /// fell back to the protected one and every room lost its scan target on load (live test of 2026-12-12).
+    /// </remarks>
+    public MapRoomMetadata(NitroxTechType typeToScan, List<CameraState>? cameras = null)
     {
         TypeToScan = typeToScan;
         Cameras = cameras ?? [];

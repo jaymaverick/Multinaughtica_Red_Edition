@@ -19,6 +19,11 @@ public class MapRoomMetadataProcessor : EntityMetadataProcessor<MapRoomMetadata>
         // Where the cameras of its docks are (only those listed: a report of another player's scan target lists none)
         ScannerRoomCameraSync.ApplyRoom(mapRoom, metadata);
 
+        // A room whose scan target is not known (a save written while the target was lost on load) keeps what it scans for
+        if (metadata.TypeToScan == null)
+        {
+            return;
+        }
         TechType typeToScan = metadata.TypeToScan.ToUnity();
         // StartScanning starts the scan over (nodes found, time of the last scan): only when the type really is another one
         if (mapRoom.typeToScan == typeToScan)

@@ -50,7 +50,7 @@ public class ScannerRoomAndExtinguisherMetadataTest
     private static MapRoomMetadata WithTwoCameras() => new(new NitroxTechType("Quartz"),
                                                            [
                                                                new MapRoomMetadata.CameraState(0, true, NitroxVector3.Zero, NitroxQuaternion.Identity),
-                                                               new MapRoomMetadata.CameraState(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f))
+                                                               new MapRoomMetadata.CameraState(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f), true)
                                                            ]);
 
     [TestMethod]
@@ -69,7 +69,7 @@ public class ScannerRoomAndExtinguisherMetadataTest
     {
         Packet.InitSerializer();
         NitroxId roomId = new();
-        MapRoomMetadata.CameraState state = new(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f));
+        MapRoomMetadata.CameraState state = new(1, false, new NitroxVector3(-733f, -106f, -31f), new NitroxQuaternion(0f, 0.5f, 0f, 0.5f), true);
 
         MapRoomCameraMoved received = (MapRoomCameraMoved)Packet.Deserialize(new MapRoomCameraMoved(roomId, state).Serialize());
 

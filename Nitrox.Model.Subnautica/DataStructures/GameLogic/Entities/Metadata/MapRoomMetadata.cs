@@ -96,23 +96,29 @@ public class MapRoomMetadata : EntityMetadata
         [DataMember(Order = 4)]
         public NitroxQuaternion Rotation { get; }
 
+        /// <summary>Whether the camera's lights were on when it was let go (the game leaves them as the pilot had them).</summary>
+        [DataMember(Order = 5)]
+        public bool LightsOn { get; }
+
         [IgnoreConstructor]
         protected CameraState()
         {
             // Constructor for serialization. Has to be "protected" for json serialization.
         }
 
-        public CameraState(int dock, bool docked, NitroxVector3 position, NitroxQuaternion rotation)
+        public CameraState(int dock, bool docked, NitroxVector3 position, NitroxQuaternion rotation, bool lightsOn = false)
         {
             Dock = dock;
             Docked = docked;
             Position = position;
             Rotation = rotation;
+            LightsOn = lightsOn;
         }
 
         public override string ToString()
         {
-            return Docked ? $"[dock {Dock}: in the dock]" : $"[dock {Dock}: out at {Position}]";
+            string lights = LightsOn ? ", lights on" : "";
+            return Docked ? $"[dock {Dock}: in the dock{lights}]" : $"[dock {Dock}: out at {Position}{lights}]";
         }
     }
 }

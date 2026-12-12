@@ -23,6 +23,8 @@ public sealed partial class MapRoomCamera_FreeCamera_Patch : NitroxPatch, IDynam
         if (__state)
         {
             ScannerRoomLog.LetGo(__instance);
+            // shared cameras: nobody flies it any more
+            ScannerRoomCameraFlight.LetGo(__instance);
             // shared cameras: where the player left a dock camera (out, or back in its dock) goes to the server and the other players
             ScannerRoomCameraSync.Report(__instance);
         }

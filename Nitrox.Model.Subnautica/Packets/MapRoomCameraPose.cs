@@ -21,12 +21,16 @@ public class MapRoomCameraPose : Packet
 
     public NitroxQuaternion Rotation { get; }
 
-    public MapRoomCameraPose(NitroxId roomId, int dock, NitroxVector3 position, NitroxQuaternion rotation)
+    /// <summary>Whether the pilot has the camera's lights on (the pilot can switch them); the others' copies show the same.</summary>
+    public bool LightsOn { get; }
+
+    public MapRoomCameraPose(NitroxId roomId, int dock, NitroxVector3 position, NitroxQuaternion rotation, bool lightsOn)
     {
         RoomId = roomId;
         Dock = dock;
         Position = position;
         Rotation = rotation;
+        LightsOn = lightsOn;
         DeliveryMethod = NitroxDeliveryMethod.DeliveryMethod.UNRELIABLE_SEQUENCED;
         UdpChannel = UdpChannelId.MOVEMENTS;
     }

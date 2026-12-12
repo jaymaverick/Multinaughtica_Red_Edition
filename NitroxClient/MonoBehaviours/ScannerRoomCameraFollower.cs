@@ -18,7 +18,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
     private bool holdingBody;
     private bool stopped;
 
-    public void Follow(Vector3 position, Quaternion rotation)
+    public void Follow(Vector3 position, Quaternion rotation, bool lightsOn)
     {
         // stopped this frame (Destroy waits for the end of the frame): a late pose must not light it again
         if (stopped)
@@ -33,13 +33,14 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         {
             TakeOutOfDock();
             HoldBody();
-            SetLights(true);
             // the first pose is where it is now: no slide across the map from where this copy was
             transform.SetPositionAndRotation(position, rotation);
         }
         targetPosition = position;
         targetRotation = rotation;
         hasTarget = true;
+        // as the pilot has them
+        SetLights(lightsOn, lightsOn ? "the pilot has them on" : "the pilot has them off");
     }
 
     public void Stop()
@@ -51,7 +52,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         holdingBody = false;
         hasTarget = false;
         stopped = true;
-        SetLights(false);
+        SetLights(false, "nobody flies it");
         Destroy(this);
     }
 
@@ -75,14 +76,14 @@ public class ScannerRoomCameraFollower : MonoBehaviour
     }
 
     /// <summary>
-    /// The game lights a camera only on the screen of the player who controls it (ControlCamera turns them on). Do the same for a camera another player flies.
+    /// The game lights a camera only on the screen of the player who controls it (ControlCamera turns them on, and the pilot can switch them). A camera another player flies shows the pilot's lights.
     /// The lights are never turned off while this player controls the camera (it took over a camera it was following).
     /// </summary>
-    private void SetLights(bool on)
+    private void SetLights(bool on, string why)
     {
         if (mapRoomCamera && mapRoomCamera.lightsParent)
         {
-            ScannerRoomCameraLights.Set(mapRoomCamera, on, "another player flies it");
+            ScannerRoomCameraLights.Set(mapRoomCamera, on, why);
         }
     }
 

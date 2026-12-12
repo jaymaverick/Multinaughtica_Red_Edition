@@ -64,6 +64,9 @@ public static class ScannerRoomCameraRules
 
     public const float POSE_MIN_ANGLE = 0.5f;
 
+    /// <summary>A camera that sits still is still sent this often (its last pose and lights must arrive).</summary>
+    public const float POSE_RESEND_SECONDS = 1f;
+
     /// <summary>How fast a copy closes the gap to the pilot's camera (per second): about a pose interval behind.</summary>
     public const float FOLLOW_RATE = 12f;
 

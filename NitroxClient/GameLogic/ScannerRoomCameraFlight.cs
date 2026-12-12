@@ -170,7 +170,7 @@ public static class ScannerRoomCameraFlight
             {
                 return;
             }
-            camera.gameObject.EnsureComponent<ScannerRoomCameraFollower>().Follow(packet.Position.ToUnity(), packet.Rotation.ToUnity());
+            camera.gameObject.EnsureComponent<ScannerRoomCameraFollower>().Follow(packet.Position.ToUnity(), packet.Rotation.ToUnity(), packet.LightsOn);
         }
         catch (Exception exception)
         {

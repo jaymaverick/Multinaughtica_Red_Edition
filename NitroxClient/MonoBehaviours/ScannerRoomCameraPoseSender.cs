@@ -19,6 +19,8 @@ public class ScannerRoomCameraPoseSender : MonoBehaviour
     private Vector3 lastPosition;
     private Quaternion lastRotation;
     private bool sentOnce;
+    private bool lastLightsOn;
+    private float lastSentAt;
 
     public void Begin(NitroxId room, int number)
     {
@@ -43,13 +45,23 @@ public class ScannerRoomCameraPoseSender : MonoBehaviour
         nextSend = Time.unscaledTime + ScannerRoomCameraRules.POSE_INTERVAL_SECONDS;
         Vector3 position = transform.position;
         Quaternion rotation = transform.rotation;
-        if (sentOnce && !ScannerRoomCameraRules.PoseChanged((position - lastPosition).magnitude, Quaternion.Angle(rotation, lastRotation)))
+        bool lightsOn = LightsOn();
+        // sent when it moved or its lights changed, and now and then while it sits still: the packet may be lost, and the last one must arrive
+        bool due = !sentOnce || lightsOn != lastLightsOn || Time.unscaledTime - lastSentAt >= ScannerRoomCameraRules.POSE_RESEND_SECONDS;
+        if (!due && !ScannerRoomCameraRules.PoseChanged((position - lastPosition).magnitude, Quaternion.Angle(rotation, lastRotation)))
         {
             return;
         }
         sentOnce = true;
         lastPosition = position;
         lastRotation = rotation;
-        NitroxServiceLocator.LocateService<IPacketSender>().Send(new MapRoomCameraPose(roomId, dock, position.ToDto(), rotation.ToDto()));
+        lastLightsOn = lightsOn;
+        lastSentAt = Time.unscaledTime;
+        NitroxServiceLocator.LocateService<IPacketSender>().Send(new MapRoomCameraPose(roomId, dock, position.ToDto(), rotation.ToDto(), lightsOn));
+    }
+
+    private bool LightsOn()
+    {
+        return TryGetComponent(out MapRoomCamera camera) && camera.lightsParent && camera.lightsParent.activeSelf;
     }
 }

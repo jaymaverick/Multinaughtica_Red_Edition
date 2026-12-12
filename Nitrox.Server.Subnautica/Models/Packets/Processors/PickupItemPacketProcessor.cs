@@ -66,9 +66,9 @@ internal sealed class PickupItemPacketProcessor(EntityRegistry entityRegistry, W
 
         if (ScannerRoomLogRules.IsScannerRoomCamera(packet.Item))
         {
-            // A camera taken from a scanner room's dock has no id before the pickup: the server hears of it here for the first time, while every other player still has a camera in that dock
+            // A camera crafted at a scanner room's fabricator is new to the server here (a dock's own camera can no longer be picked up, see the client's ScannerRoomCameras)
             bool known = entityRegistry.TryGetEntityById(id, out Entity _);
-            logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} picked up camera {id} into {packet.Item.ParentId}, {(known ? "a camera the server knew" : "new to the server (taken from a dock: the other players keep their own camera in that dock)")}");
+            logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} picked up camera {id} into {packet.Item.ParentId}, {(known ? "a camera the server knew" : "new to the server (just crafted at a scanner room)")}");
         }
 
         entityRegistry.AddOrUpdate(packet.Item);

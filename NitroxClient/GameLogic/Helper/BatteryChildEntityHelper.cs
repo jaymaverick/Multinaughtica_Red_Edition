@@ -47,6 +47,17 @@ public static class BatteryChildEntityHelper
         }
     }
 
+    /// <summary>
+    /// The installed battery is also a prefab child of the item (a child object with a <c>PrefabIdentifier</c> and battery metadata), so <see cref="Items.GetPrefabChildren" />, which runs
+    /// first, already listed it as a <see cref="PrefabChildEntity" /> under the same id. Sent with both, the server held two entities with one id: the world audit found the battery of a
+    /// dropped scanner room camera listed twice, as a <see cref="PrefabChildEntity" /> and as the registered <see cref="InstalledBatteryEntity" /> (live test of 2026-12-12). The
+    /// <see cref="InstalledBatteryEntity" /> carries the battery's metadata (its charge), so the prefab child copy is dropped. Returns how many were removed.
+    /// </summary>
+    public static int RemovePrefabChildCopies(List<Entity> children, NitroxId batteryId)
+    {
+        return children.RemoveAll(child => child is PrefabChildEntity && Equals(child.Id, batteryId));
+    }
+
     /// <remarks>Used to unconditionally populate a fresh default battery for a given EnergyMixin, e.g. a cyclops BatterySource during vehicle construction.</remarks>
     public static void PopulateInstalledBattery(EnergyMixin energyMixin, List<Entity> toPopulate, NitroxId parentId)
     {
@@ -65,11 +76,13 @@ public static class BatteryChildEntityHelper
             // (including by a different player than the one who installed it) preserve that exact battery.
             NitroxId batteryId = NitroxEntity.GetIdOrGenerateNew(storedItem.item.gameObject);
             Optional<EntityMetadata> metadata = entityMetadataManager.Extract(storedItem.item.gameObject);
+            RemovePrefabChildCopies(toPopulate, batteryId);
             toPopulate.Add(new InstalledBatteryEntity(componentIndex, batteryId, storedItem.item.GetTechType().ToDto(), metadata.OrNull(), parentId, []));
             ForgetPendingInstalledBattery(parentId, componentIndex);
         }
         else if (TryGetPendingInstalledBattery(parentId, componentIndex, out InstalledBatteryEntity pendingBattery))
         {
+            RemovePrefabChildCopies(toPopulate, pendingBattery.Id);
             toPopulate.Add(pendingBattery);
         }
         else if (allowDefaultBattery)

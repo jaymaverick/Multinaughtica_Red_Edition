@@ -1,6 +1,7 @@
 using Nitrox.Model.DataStructures;
 using Nitrox.Server.Subnautica.Models.Communication;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 using Nitrox.Server.Subnautica.Services;
@@ -8,7 +9,8 @@ using Nitrox.Server.Subnautica.Services;
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
 internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, JoiningManager joiningManager, HibernateService hibernateService, EntitySimulation entitySimulation, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry,
-    CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, EntityRegistry entityRegistry, PlayerModelLedger playerModelLedger)
+    CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, EntityRegistry entityRegistry, PlayerModelLedger playerModelLedger,
+    ScannerRoomCameraPilots scannerRoomCameraPilots)
     : IAuthPacketProcessor<PlayerSyncFinished>
 {
     private readonly EntitySimulation entitySimulation = entitySimulation;
@@ -23,6 +25,7 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
     private readonly CyclopsDroneArbiter cyclopsDroneArbiter = cyclopsDroneArbiter;
     private readonly EntityRegistry entityRegistry = entityRegistry;
     private readonly PlayerModelLedger playerModelLedger = playerModelLedger;
+    private readonly ScannerRoomCameraPilots scannerRoomCameraPilots = scannerRoomCameraPilots;
 
     public async Task Process(AuthProcessorContext context, PlayerSyncFinished packet)
     {
@@ -52,6 +55,8 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
         await cyclopsDroneArbiter.SendSnapshotAsync(context.Sender.SessionId);
         // ... and which custom player models the others wear (docs/coop/PLAYER_MODELS.md); this player announces his own choice after his initial sync
         await playerModelLedger.SendSnapshotAsync(context.Sender.SessionId);
+        // ... and who flies which scanner room camera
+        await scannerRoomCameraPilots.SendSnapshotAsync(context.Sender.SessionId);
 
         joiningManager.SyncFinishedCallback?.Invoke();
     }

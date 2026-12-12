@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Nitrox.Model.DataStructures;
 using UnityEngine;
 
 namespace NitroxClient.MonoBehaviours;
@@ -15,6 +16,23 @@ public class ScannerRoomCameraHome : MonoBehaviour
 
     public MapRoomCamera Camera { get; private set; }
 
+    /// <summary>The id of the room and the number of the dock, once known (<see cref="NitroxClient.GameLogic.ScannerRoomCameraSync.TryGetSlot" />).</summary>
+    public NitroxId RoomId { get; set; }
+
+    public int Number { get; set; } = -1;
+
+    /// <summary>Every dock camera on this client.</summary>
+    public static IEnumerable<MapRoomCamera> AllCameras()
+    {
+        foreach (ScannerRoomCameraHome home in all)
+        {
+            if (home && home.Camera)
+            {
+                yield return home.Camera;
+            }
+        }
+    }
+
     /// <summary>Marks <paramref name="camera" /> as the camera that <paramref name="dock" /> made.</summary>
     public static void Mark(MapRoomCamera camera, MapRoomCameraDocking dock)
     {
@@ -25,6 +43,8 @@ public class ScannerRoomCameraHome : MonoBehaviour
         ScannerRoomCameraHome home = camera.gameObject.EnsureComponent<ScannerRoomCameraHome>();
         home.Dock = dock;
         home.Camera = camera;
+        home.RoomId = null;
+        home.Number = -1;
         all.Add(home);
     }
 

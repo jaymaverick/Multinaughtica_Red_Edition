@@ -4,8 +4,8 @@ using NitroxClient.GameLogic;
 namespace NitroxPatcher.Patches.Dynamic;
 
 /// <summary>
-/// Log only (<c>[Cameras]</c>): a player takes control of a scanner room's camera from the room's screen. Nothing about it is sent: the other players keep their own copy of the camera where it was
-/// (see <see cref="ScannerRoomLog" />). The Scout Drone of the Cyclops is left out.
+/// <c>[Cameras]</c>: a player takes control of a scanner room's camera from the room's screen (logged, see <see cref="ScannerRoomLog" />). A dock camera is claimed on the server and its flight is
+/// sent to the others (<see cref="ScannerRoomCameraFlight" />). The Scout Drone of the Cyclops is left out.
 /// </summary>
 public sealed partial class MapRoomCamera_ControlCamera_Patch : NitroxPatch, IDynamicPatch
 {
@@ -15,5 +15,7 @@ public sealed partial class MapRoomCamera_ControlCamera_Patch : NitroxPatch, IDy
     {
         // the screen by its position: the name of the game's parameter is not relied on
         ScannerRoomLog.TookControl(__instance, __0);
+        // shared cameras: a dock camera is claimed on the server and its flight is sent to the others
+        ScannerRoomCameraFlight.TookControl(__instance);
     }
 }

@@ -43,6 +43,7 @@ public static class ScannerRoomLog
     {
         Leaving = false;
         ScannerRoomCameraSync.Clear();
+        ScannerRoomCameraFlight.Clear();
     }
 
     public static void OnLeftServer()

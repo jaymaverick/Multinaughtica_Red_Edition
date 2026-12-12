@@ -56,6 +56,53 @@ public static class ScannerRoomCameraSync
     }
 
     /// <summary>
+    /// The room id and dock number of one of the docks' cameras (false for any other camera, or while its room has no id yet). Kept on the camera once known: asked every frame by the screens.
+    /// </summary>
+    public static bool TryGetSlot(MapRoomCamera camera, out NitroxId roomId, out int number)
+    {
+        roomId = null;
+        number = -1;
+        if (!camera || !camera.TryGetComponent(out ScannerRoomCameraHome home) || !home.Dock)
+        {
+            return false;
+        }
+        if (home.RoomId != null)
+        {
+            roomId = home.RoomId;
+            number = home.Number;
+            return true;
+        }
+        MapRoomFunctionality room = ScannerRoomLog.RoomOf(home.Dock);
+        if (!room || !room.TryGetNitroxId(out NitroxId id))
+        {
+            return false;
+        }
+        int index = OrderedDocks(room).IndexOf(home.Dock);
+        if (!MapRoomMetadata.IsValidDock(index))
+        {
+            return false;
+        }
+        home.RoomId = id;
+        home.Number = index;
+        roomId = id;
+        number = index;
+        return true;
+    }
+
+    /// <summary>The copy on this client of the camera of a room's dock, by its room id and dock number (null when it is not there).</summary>
+    public static MapRoomCamera CameraAt(NitroxId roomId, int number)
+    {
+        foreach (MapRoomCamera camera in ScannerRoomCameraHome.AllCameras())
+        {
+            if (TryGetSlot(camera, out NitroxId id, out int index) && index == number && id == roomId)
+            {
+                return camera;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Called after <c>MapRoomCameraDocking.Start</c>: the camera the dock just made is marked as this dock's, and when the server already said where this dock's camera is (the base rebuilt
     /// its pieces and the dock made a new one), it is put there.
     /// </summary>
@@ -121,7 +168,9 @@ public static class ScannerRoomCameraSync
             // In its own dock, or out (a camera in the room's other dock is sent as out, where it is)
             bool docked = camera.dockingPoint == home.Dock && home.Dock.cameraDocked;
             Transform transform = camera.transform;
-            MapRoomMetadata.CameraState state = new(number, docked, transform.position.ToDto(), transform.rotation.ToDto());
+            // the game leaves the lights as the pilot had them: so does everybody else
+            bool lightsOn = camera.lightsParent && camera.lightsParent.activeSelf;
+            MapRoomMetadata.CameraState state = new(number, docked, transform.position.ToDto(), transform.rotation.ToDto(), lightsOn);
             known[(roomId, number)] = state;
             NitroxServiceLocator.LocateService<IPacketSender>().Send(new MapRoomCameraMoved(roomId, state));
             ScannerRoomLog.CameraLine($"the camera of dock {number} of {ScannerRoomLog.NameOf(room)} is {Where(state)}: sent to the server and the other players");
@@ -245,6 +294,11 @@ public static class ScannerRoomCameraSync
             {
                 ScannerRoomLog.CameraLine($"{name} is not moved: {ScannerRoomLog.LocalPlayerName()} is flying it here");
                 return;
+            }
+            // Nobody flies it now (a let-go or the stored state): lit as the last pilot left it
+            if (!camera.TryGetComponent(out ScannerRoomCameraFollower _))
+            {
+                ScannerRoomCameraLights.Set(camera, state.LightsOn, state.LightsOn ? "the last pilot left them on" : "the last pilot left them off");
             }
             bool inItsDock = camera.dockingPoint == dock && dock.cameraDocked;
             if (state.Docked)

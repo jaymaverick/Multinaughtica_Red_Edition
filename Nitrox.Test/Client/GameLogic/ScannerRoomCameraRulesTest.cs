@@ -62,4 +62,30 @@ public class ScannerRoomCameraRulesTest
         ScannerRoomCameraRules.ShouldPutReceivedState(controlledHere: true).Should().BeFalse();
         ScannerRoomCameraRules.ShouldPutReceivedState(controlledHere: false).Should().BeTrue();
     }
+
+    [TestMethod]
+    public void OnlyARealMoveOfTheFlownCameraIsSent()
+    {
+        ScannerRoomCameraRules.PoseChanged(distanceMoved: 0.001f, degreesTurned: 0.1f).Should().BeFalse("standing still");
+        ScannerRoomCameraRules.PoseChanged(distanceMoved: 0.5f, degreesTurned: 0f).Should().BeTrue();
+        ScannerRoomCameraRules.PoseChanged(distanceMoved: 0f, degreesTurned: 5f).Should().BeTrue("turning to look around");
+    }
+
+    [TestMethod]
+    public void TheCopyClosesTheGapAtTheSameSpeedAtAnyFrameRate()
+    {
+        ScannerRoomCameraRules.FollowBlend(0f).Should().Be(0f);
+        float oneLongFrame = ScannerRoomCameraRules.FollowBlend(0.1f);
+        float twoShortFrames = 1f - (1f - ScannerRoomCameraRules.FollowBlend(0.05f)) * (1f - ScannerRoomCameraRules.FollowBlend(0.05f));
+        twoShortFrames.Should().BeApproximately(oneLongFrame, 0.0001f);
+        ScannerRoomCameraRules.FollowBlend(10f).Should().BeApproximately(1f, 0.0001f);
+    }
+
+    [TestMethod]
+    public void ACameraSomebodyFliesCanBeFlownByThatPlayerOnly()
+    {
+        ScannerRoomCameraRules.MayFly(flownByThisPlayer: true).Should().BeTrue();
+        ScannerRoomCameraRules.MayFly(flownByThisPlayer: false).Should().BeFalse();
+    }
 }
+

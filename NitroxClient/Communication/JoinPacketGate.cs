@@ -38,7 +38,12 @@ public sealed class JoinPacketGate
         typeof(DeconstructionBegin),
         typeof(WeldAction),
         typeof(EscapePodChanged),
-        typeof(MedicalCabinetClicked)
+        typeof(MedicalCabinetClicked),
+        // A vehicle's lights, health, name and colours (and the metadata of every other object): the vehicles of the snapshot are spawned late in the sync (GlobalRootInitialSyncProcessor), and an update
+        // that came before that found no object and was lost. 2026-12-13: a player turned the Seamoth lights off while the other one joined, who saw them on until the next switch
+        typeof(EntityMetadataUpdate),
+        // Who sits in a vehicle: the snapshot names the drivers of the moment it was built (RestoreDrivers), a player who gets in or out during the sync is news
+        typeof(VehicleOnPilotModeChanged)
     ];
 
     /// <summary>
@@ -157,11 +162,32 @@ public sealed class JoinPacketGate
         deferred.Clear();
         if (packets.Count > 0 || droppedEffects > 0)
         {
-            Log.Info($"[{nameof(JoinPacketGate)}] the initial sync is completed: {packets.Count} world packets that came during it are processed now, {droppedEffects} sound or effect packets were left out");
+            Log.Info($"[{nameof(JoinPacketGate)}] the initial sync is completed: {packets.Count} world packets that came during it are processed now{DescribeTypes(packets)}, {droppedEffects} sound or effect packets were left out");
         }
         droppedEffects = 0;
         droppedOverflow = 0;
         replayDone = true;
         return packets;
+    }
+
+    /// <summary>How many of each kind, such as " (EntityMetadataUpdate 2, VehicleOnPilotModeChanged 1)", or nothing for no packets.</summary>
+    internal static string DescribeTypes(List<Packet> packets)
+    {
+        if (packets.Count == 0)
+        {
+            return "";
+        }
+        SortedDictionary<string, int> counts = new(StringComparer.Ordinal);
+        foreach (Packet packet in packets)
+        {
+            string name = packet.GetType().Name;
+            counts[name] = counts.TryGetValue(name, out int count) ? count + 1 : 1;
+        }
+        List<string> parts = new(counts.Count);
+        foreach (KeyValuePair<string, int> entry in counts)
+        {
+            parts.Add($"{entry.Key} {entry.Value}");
+        }
+        return $" ({string.Join(", ", parts)})";
     }
 }

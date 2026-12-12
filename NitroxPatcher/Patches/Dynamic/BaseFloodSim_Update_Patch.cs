@@ -48,6 +48,12 @@ public sealed partial class BaseFloodSim_Update_Patch : NitroxPatch, IDynamicPat
             return;
         }
 
+        string wetnessChange = BaseFloodRules.DescribeWetnessChange(lastSentSumByBaseId.TryGetValue(baseId, out float previousSum) ? previousSum : 0f, sum);
+        if (wetnessChange != null)
+        {
+            // [BaseWater]: this player simulates the base, its own simulation flooded or drained it
+            Log.Info($"[BaseWater] base {baseId} {wetnessChange} in this player's simulation, sent to the others");
+        }
         lastSentSumByBaseId[baseId] = sum;
         lastSentTimeByBaseId[baseId] = now;
         lastSentLengthByBaseId[baseId] = gridLength;

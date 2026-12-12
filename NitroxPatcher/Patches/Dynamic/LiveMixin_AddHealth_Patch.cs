@@ -109,6 +109,12 @@ public sealed partial class LiveMixin_AddHealth_Patch : NitroxPatch, IDynamicPat
                 if (CanBroadcast && leakRepaired != null)
                 {
                     Resolve<IPacketSender>().Send(leakRepaired);
+                    Log.Info($"[BaseCracks] crack {leakRepaired.LeakId} at {baseLeakManager.DescribeCell(baseLeakManager.Relative(baseCell.cell))} repaired here, the server is told");
+                }
+                else if (CanBroadcast && leakRepaired == null)
+                {
+                    // A full heal of a cell that this client knows no crack for: if the server stored one there, it is not told and puts it back at the next join or resync
+                    Log.Info($"[BaseCracks] {baseLeakManager.DescribeCell(baseLeakManager.Relative(baseCell.cell))} healed to full, no known crack there, the server is not told");
                 }
             }
         }

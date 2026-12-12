@@ -12,11 +12,12 @@ sealed class LeakRepairedProcessor(WorldEntityManager worldEntityManager, ILogge
     {
         if (worldEntityManager.TryDestroyEntity(packet.LeakId, out _))
         {
+            logger.ZLogInformation($"[BaseCracks] crack {packet.LeakId} on base {packet.BaseId} at cell {packet.RelativeCell} repaired by {context.Sender.Name}, removed from the save");
             await context.SendToOthersAsync(packet);
         }
         else
         {
-            logger.ZLogWarning($"Leak entity {packet.LeakId} not found in registry (base: {packet.BaseId}, cell: {packet.RelativeCell}). The repair will not be forwarded to other players.");
+            logger.ZLogWarning($"[BaseCracks] Leak entity {packet.LeakId} not found in registry (base: {packet.BaseId}, cell: {packet.RelativeCell}, repaired by {context.Sender.Name}). The repair will not be forwarded to other players.");
         }
     }
 }

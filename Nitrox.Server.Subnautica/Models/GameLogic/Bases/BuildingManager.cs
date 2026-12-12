@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
@@ -13,6 +12,11 @@ namespace Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 
 internal sealed class BuildingManager
 {
+    /// <summary>
+    ///     Tag of the lines about building (pieces placed, finished, deconstructed): every change of a base can be followed in the server log.
+    /// </summary>
+    private const string LOG_TAG = "[Building]";
+
     private readonly IPacketSender packetSender;
     private readonly EntityRegistry entityRegistry;
     private readonly WorldEntityManager worldEntityManager;
@@ -42,6 +46,7 @@ internal sealed class BuildingManager
             }
 
             worldEntityManager.AddOrUpdateGlobalRootEntity(ghostEntity);
+            logger.ZLogInformation($"{LOG_TAG} unfinished piece {ghostEntity.Id} ({ghostEntity.TechType}) placed on its own, the start of a new base");
             return true;
         }
 
@@ -62,6 +67,7 @@ internal sealed class BuildingManager
         }
 
         worldEntityManager.AddOrUpdateGlobalRootEntity(ghostEntity);
+        logger.ZLogInformation($"{LOG_TAG} unfinished piece {ghostEntity.Id} ({ghostEntity.TechType}) placed on base {ghostEntity.ParentId}");
         return true;
     }
 
@@ -77,6 +83,7 @@ internal sealed class BuildingManager
             }
 
             worldEntityManager.AddOrUpdateGlobalRootEntity(moduleEntity);
+            logger.ZLogInformation($"{LOG_TAG} module {moduleEntity.Id} ({moduleEntity.TechType}) placed on its own");
             return true;
         }
 
@@ -97,6 +104,7 @@ internal sealed class BuildingManager
         }
 
         worldEntityManager.AddOrUpdateGlobalRootEntity(moduleEntity);
+        logger.ZLogInformation($"{LOG_TAG} module {moduleEntity.Id} ({moduleEntity.TechType}) placed in {moduleEntity.ParentId}");
         return true;
     }
 
@@ -133,6 +141,7 @@ internal sealed class BuildingManager
         if (modifyConstructedAmount.ConstructedAmount == 0f)
         {
             worldEntityManager.RemoveGlobalRootEntity(entity.Id);
+            logger.ZLogInformation($"{LOG_TAG} {(entity is GhostEntity ? "unfinished piece" : "module")} {entity.Id} ({entity.TechType}) fully deconstructed and removed");
             return true;
         }
 
@@ -163,6 +172,7 @@ internal sealed class BuildingManager
 
         worldEntityManager.RemoveGlobalRootEntity(entity.Id);
         worldEntityManager.AddOrUpdateGlobalRootEntity(placeBase.BuildEntity);
+        logger.ZLogInformation($"{LOG_TAG} unfinished piece {placeBase.FormerGhostId} finished as the first piece of new base {placeBase.BuildEntity.Id}");
         return true;
     }
 
@@ -251,6 +261,7 @@ internal sealed class BuildingManager
         }
         buildEntity.OperationId++;
         operationId = buildEntity.OperationId;
+        logger.ZLogInformation($"{LOG_TAG} {player.Name} finished unfinished piece {updateBase.FormerGhostId} on base {updateBase.BaseId}{(updateBase.BuiltPieceEntity != null ? $" as {updateBase.BuiltPieceEntity.Id} ({updateBase.BuiltPieceEntity.TechType})" : "")}, operation {operationId}");
         return true;
     }
 
@@ -284,10 +295,11 @@ internal sealed class BuildingManager
 
         worldEntityManager.RemoveGlobalRootEntity(baseDeconstructed.FormerBaseId);
         worldEntityManager.AddOrUpdateGlobalRootEntity(baseDeconstructed.ReplacerGhost);
+        logger.ZLogInformation($"{LOG_TAG} base {baseDeconstructed.FormerBaseId} deconstructed down to its last piece, now unfinished piece {baseDeconstructed.ReplacerGhost.Id}");
         return true;
     }
 
-    public bool ReplacePieceByGhost(Player player, PieceDeconstructed pieceDeconstructed, [NotNullWhen(true)] out Entity? removedEntity, out int operationId)
+    public bool ReplacePieceByGhost(Player player, PieceDeconstructed pieceDeconstructed, out Entity? removedEntity, out int operationId)
     {
         if (!entityRegistry.TryGetEntityById(pieceDeconstructed.BaseId, out BuildEntity buildEntity))
         {
@@ -321,6 +333,9 @@ internal sealed class BuildingManager
         buildEntity.BaseData = pieceDeconstructed.BaseData;
         buildEntity.OperationId++;
         operationId = buildEntity.OperationId;
+        // Most pieces (corridors, rooms, foundations) are only cells of the base, not entities of their own: then nothing was removed
+        string removedPiece = removedEntity != null ? $" ({removedEntity.TechType})" : "";
+        logger.ZLogInformation($"{LOG_TAG} {player.Name} deconstructed piece {pieceDeconstructed.PieceId}{removedPiece} of base {pieceDeconstructed.BaseId} into unfinished piece {ghostEntity.Id}, operation {operationId}");
         return true;
     }
 
@@ -396,6 +411,26 @@ internal sealed class BuildingManager
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     After a piece of a base was deconstructed: removes the stored cracks and water that are now in cells without a piece
+    ///     (<see cref="BaseLeftoverCleanup" />). Every player is told about a removed crack as if it had been repaired, so that the clients forget its id too.
+    /// </summary>
+    public async Task RemoveLeftoversAsync(NitroxId baseId, string when)
+    {
+        if (!entityRegistry.TryGetEntityById(baseId, out BuildEntity buildEntity))
+        {
+            return;
+        }
+
+        foreach (BaseLeakEntity crack in BaseLeftoverCleanup.Clean(buildEntity, logger, when))
+        {
+            if (worldEntityManager.TryDestroyEntity(crack.Id, out _))
+            {
+                await packetSender.SendPacketToAllAsync(new LeakRepaired(baseId, crack.Id, crack.RelativeCell));
+            }
+        }
     }
 
     private void NotifyPlayerDesync(Player player)

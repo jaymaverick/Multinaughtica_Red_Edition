@@ -102,6 +102,16 @@ public class BaseLeakManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    ///     For the log ([BaseCracks]): the cell of a crack, relative and absolute, and the piece there (the name of the cell object, "no piece" when the cell has none).
+    /// </summary>
+    public string DescribeCell(Int3 relativeCell)
+    {
+        Int3 absoluteCell = Absolute(relativeCell);
+        Transform cellObject = @base.GetCellObject(absoluteCell);
+        return $"cell {relativeCell} (absolute {absoluteCell}, {(cellObject ? cellObject.name : "no piece")})";
+    }
+
     public Int3 Absolute(Int3 relativeCell)
     {
         return relativeCell + @base.anchor;

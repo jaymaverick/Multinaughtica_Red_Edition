@@ -15,6 +15,11 @@ public sealed partial class Bench_ExitSittingMode_Patch : NitroxPatch, IDynamicP
     public static void Prefix(ref bool __runOriginal)
     {
         __runOriginal = !PlayerChatManager.Instance.IsChatSelected && !DevConsole.instance.selected;
+        if (!__runOriginal)
+        {
+            // [Chairs]: the key to stand up went to the chat or the console, the player stays seated (and the chair stays taken)
+            Log.Info($"[Chairs] stand up ignored, the {(PlayerChatManager.Instance.IsChatSelected ? "chat" : "console")} is open");
+        }
     }
 
     public static void Postfix(Bench __instance, bool __runOriginal)
@@ -26,6 +31,7 @@ public sealed partial class Bench_ExitSittingMode_Patch : NitroxPatch, IDynamicP
 
         if (__instance.TryGetIdOrWarn(out NitroxId id))
         {
+            Log.Info($"[Chairs] stand up from {__instance.name} {id}, the chair is given back");
             // Request to be downgraded to a transient lock so we can still simulate the positioning.
             Resolve<SimulationOwnership>().RequestSimulationLock(id, SimulationLockType.TRANSIENT);
 

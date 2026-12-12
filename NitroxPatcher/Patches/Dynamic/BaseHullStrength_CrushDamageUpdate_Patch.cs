@@ -45,6 +45,7 @@ public sealed partial class BaseHullStrength_CrushDamageUpdate_Patch : NitroxPat
         if (!baseLeakManager.TryGetAbsoluteCellId(baseCell.cell, out NitroxId leakId))
         {
             leakId = new();
+            Log.Info($"[BaseCracks] new crack {leakId} on base {baseId} at {baseLeakManager.DescribeCell(relativeCell)}, health {liveMixin.health:F0}, made by this player's hull simulation");
         }
         baseLeakManager.EnsureLeak(relativeCell, leakId, liveMixin.health);
 

@@ -56,6 +56,25 @@ public static class BaseFloodRules
         return currentSum != lastSentSum.Value || (currentSum > 0f && secondsSinceLastSend >= REPEAT_INTERVAL_SECONDS);
     }
 
+    /// <summary>
+    ///     Total water above which a base counts as flooded for the log ([BaseWater]): the simulation leaves tiny remainders while it drains.
+    /// </summary>
+    public const float WET_SUM = 0.05f;
+
+    /// <summary>
+    ///     A line for the log when a base goes from dry to flooded or back (the many small changes in between are not logged), null otherwise.
+    /// </summary>
+    public static string DescribeWetnessChange(float before, float after)
+    {
+        bool wasWet = before > WET_SUM;
+        bool isWet = after > WET_SUM;
+        if (wasWet == isWet)
+        {
+            return null;
+        }
+        return isWet ? $"starts to flood (water {before:F2} -> {after:F2})" : $"is dry again (water {before:F2} -> {after:F2})";
+    }
+
     public static float Sum(float[] values)
     {
         float total = 0f;

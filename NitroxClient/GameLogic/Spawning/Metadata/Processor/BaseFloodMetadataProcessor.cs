@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using NitroxClient.GameLogic.Bases;
@@ -12,6 +13,12 @@ namespace NitroxClient.GameLogic.Spawning.Metadata.Processor;
 /// </summary>
 public class BaseFloodMetadataProcessor : EntityMetadataProcessor<BaseFloodMetadata>
 {
+    /// <summary>
+    ///     The water each base had in the last grid that came from the server. The log compares to it rather than to the local water: this client's own simulation drains a little
+    ///     leftover water between the holder's repeats, which would log "starts to flood" again every 30 s.
+    /// </summary>
+    private readonly Dictionary<NitroxId, float> lastReceivedSums = [];
+
     public override void ProcessMetadata(GameObject gameObject, BaseFloodMetadata metadata)
     {
         BaseFloodSim baseFloodSim = gameObject.GetComponent<BaseFloodSim>();
@@ -34,13 +41,30 @@ public class BaseFloodMetadataProcessor : EntityMetadataProcessor<BaseFloodMetad
             Log.Debug($"[{nameof(BaseFloodMetadataProcessor)}] Water grid of {metadata.FlatValueGrid?.Length ?? 0} cells does not fit the {baseFloodSim.shape.Size} cells of {gameObject.name}, ignored");
             return;
         }
+        float incomingSum = BaseFloodRules.Sum(metadata.FlatValueGrid);
 
         // Refresh flatValueGrid from the simulated state, the sum is what this client has now
         baseFloodSim.OnProtoSerialize(null);
         bool localIsHolder = gameObject.TryGetNitroxId(out NitroxId baseId) && Resolve<SimulationOwnership>().HasAnyLockType(baseId);
-        if (!BaseFloodRules.ShouldApply(baseFloodSim.shape.Size, metadata.FlatValueGrid, BaseFloodRules.Sum(baseFloodSim.flatValueGrid), localIsHolder))
+        float localSum = BaseFloodRules.Sum(baseFloodSim.flatValueGrid);
+        if (!BaseFloodRules.ShouldApply(baseFloodSim.shape.Size, metadata.FlatValueGrid, localSum, localIsHolder))
         {
             return;
+        }
+        float before = localSum;
+        if (baseId != null)
+        {
+            if (lastReceivedSums.TryGetValue(baseId, out float lastReceivedSum))
+            {
+                before = lastReceivedSum;
+            }
+            lastReceivedSums[baseId] = incomingSum;
+        }
+        string wetnessChange = BaseFloodRules.DescribeWetnessChange(before, incomingSum);
+        if (wetnessChange != null)
+        {
+            // [BaseWater]: the water of another player's simulation (or the stored water of a join or resync) made this base flooded or dry here
+            Log.Info($"[BaseWater] base {(baseId != null ? baseId.ToString() : gameObject.name)} {wetnessChange} with the water {(localIsHolder ? "stored on the server" : "of the player who simulates it")}");
         }
 
         baseFloodSim.flatValueGrid = metadata.FlatValueGrid;

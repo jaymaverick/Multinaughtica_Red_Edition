@@ -86,6 +86,7 @@ public sealed partial class Builder_TryPlace_Patch : NitroxPatch, IDynamicPatch
             ghost.Id = ghostId;
             ghost.ParentId = parentId;
             Resolve<IPacketSender>().Send(new PlaceGhost(ghost));
+            Log.Info($"[Building] placed unfinished piece {ghostId} ({constructable.techType}) {(parentId != null ? $"on base {parentId}" : "on its own, the start of a new base")}, sent to the server");
         }
         else
         {
@@ -95,6 +96,7 @@ public sealed partial class Builder_TryPlace_Patch : NitroxPatch, IDynamicPatch
             module.Id = ghostId;
             module.ParentId = parentId;
             Resolve<IPacketSender>().Send(new PlaceModule(module));
+            Log.Info($"[Building] placed module {ghostId} ({constructable.techType}) {(parentId != null ? $"in {parentId}" : "on its own")}, sent to the server");
 
             if (constructable.transform.parent && constructable.transform.parent.TryGetComponent(out NitroxCyclops nitroxCyclops) && nitroxCyclops.Virtual)
             {

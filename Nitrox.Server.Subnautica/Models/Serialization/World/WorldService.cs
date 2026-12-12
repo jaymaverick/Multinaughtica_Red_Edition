@@ -8,7 +8,9 @@ using Nitrox.Model.Serialization;
 using Nitrox.Model.Server;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities.Spawning;
 using Nitrox.Server.Subnautica.Models.GameLogic.Players;
@@ -210,6 +212,7 @@ internal class WorldService : IHostedService
             };
             EntityDataPostProcessing(persistedData.EntityData);
             GlobalRootDataPostProcessing(persistedData.GlobalRootData);
+            RemoveBaseLeftovers(persistedData.GlobalRootData, persistedData.EntityData);
 
             if (!persistedData.IsValid())
             {
@@ -289,6 +292,25 @@ internal class WorldService : IHostedService
                         worldEntity.Transform.SetParent(parentWorldEntity.Transform, false);
                     }
                 }
+            }
+        }
+
+        // Cracks and water stored for cells whose piece is gone (a room deconstructed before the server removed them on deconstruct) would come back on the next join or resync.
+        // A crack is saved twice, as a child of its base in the global root data and on its own in the entity data: it leaves both, or the entity data would register it again
+        void RemoveBaseLeftovers(GlobalRootData globalRootData, EntityData entityData)
+        {
+            HashSet<NitroxId> removedCrackIds = [];
+            foreach (BuildEntity buildEntity in globalRootData.Entities.OfType<BuildEntity>())
+            {
+                foreach (BaseLeakEntity leftoverCrack in BaseLeftoverCleanup.Clean(buildEntity, logger, "save loaded"))
+                {
+                    buildEntity.ChildEntities.Remove(leftoverCrack);
+                    removedCrackIds.Add(leftoverCrack.Id);
+                }
+            }
+            if (removedCrackIds.Count > 0)
+            {
+                entityData.Entities.RemoveAll(entity => removedCrackIds.Contains(entity.Id));
             }
         }
 

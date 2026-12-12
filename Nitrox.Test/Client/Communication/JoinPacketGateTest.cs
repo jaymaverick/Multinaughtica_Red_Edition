@@ -1,6 +1,7 @@
 using Nitrox.Model.Core;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Packets;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using Nitrox.Test.Client.Communication;
 
@@ -39,6 +40,40 @@ public class JoinPacketGateTest
         gate.TakeDeferred().Should().Equal(first, second);
         gate.ReplayPending.Should().BeFalse();
         gate.TakeDeferred().Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void VehicleLightsAndDriverDuringTheSyncAreKeptInOrder()
+    {
+        // 2026-12-13: the other player turned the Seamoth lights off while this client ran the initial sync; the update came before the Seamoth was spawned and was lost
+        JoinPacketGate gate = new();
+        gate.OnSnapshotReceived();
+        NitroxId seamothId = new();
+        VehicleOnPilotModeChanged getsIn = new(seamothId, (ushort)1, true);
+        EntityMetadataUpdate lightsOff = new(seamothId, new SeamothMetadata(false, 200f, false, "Seamoth", []));
+
+        gate.Admit(getsIn, false).Should().Be(JoinPacketGate.Decision.Deferred);
+        gate.Admit(lightsOff, false).Should().Be(JoinPacketGate.Decision.Deferred);
+
+        gate.TakeDeferred().Should().Equal(getsIn, lightsOff);
+        gate.Admit(lightsOff, true).Should().Be(JoinPacketGate.Decision.Process);
+    }
+
+    [TestMethod]
+    public void MetadataBeforeTheSnapshotIsDropped()
+    {
+        JoinPacketGate gate = new();
+
+        gate.Admit(new EntityMetadataUpdate(new NitroxId(), new SeamothMetadata(true, 200f, false, "Seamoth", [])), false).Should().Be(JoinPacketGate.Decision.Dropped);
+    }
+
+    [TestMethod]
+    public void DescribeTypesCountsEachKind()
+    {
+        List<Packet> packets = [SubRootPacket(), new VehicleOnPilotModeChanged(new NitroxId(), (ushort)1, false), SubRootPacket()];
+
+        JoinPacketGate.DescribeTypes(packets).Should().Be(" (SubRootChanged 2, VehicleOnPilotModeChanged 1)");
+        JoinPacketGate.DescribeTypes([]).Should().BeEmpty();
     }
 
     [TestMethod]

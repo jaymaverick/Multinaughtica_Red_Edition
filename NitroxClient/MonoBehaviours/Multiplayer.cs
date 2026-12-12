@@ -108,6 +108,7 @@ namespace NitroxClient.MonoBehaviours
             {
                 Main.InitialSyncCompleted = false;
                 Main.JoinGate.Reset();
+                GameLogic.VehicleLightsState.Clear();
                 // (a flag of an earlier session must not let an Aurora update through before the snapshot of this one)
                 GameLogic.StoryManager.AuroraSnapshotApplied = false;
                 GameLogic.StoryManager.PendingAuroraUpdate.Clear();

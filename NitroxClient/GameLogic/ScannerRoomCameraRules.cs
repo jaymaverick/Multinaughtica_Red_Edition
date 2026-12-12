@@ -55,4 +55,37 @@ public static class ScannerRoomCameraRules
     {
         return !controlledHere;
     }
+
+    /// <summary>How often the pilot's client sends where a dock camera is (at most; nothing is sent while it stands still).</summary>
+    public const float POSE_INTERVAL_SECONDS = 0.1f;
+
+    /// <summary>Smaller moves than these (metres, degrees) are not sent.</summary>
+    public const float POSE_MIN_DISTANCE = 0.02f;
+
+    public const float POSE_MIN_ANGLE = 0.5f;
+
+    /// <summary>How fast a copy closes the gap to the pilot's camera (per second): about a pose interval behind.</summary>
+    public const float FOLLOW_RATE = 12f;
+
+    public static bool PoseChanged(float distanceMoved, float degreesTurned)
+    {
+        return distanceMoved >= POSE_MIN_DISTANCE || degreesTurned >= POSE_MIN_ANGLE;
+    }
+
+    /// <summary>The share of the remaining gap a copy closes in a frame of <paramref name="deltaTime" /> seconds (0 to 1, the same speed at any frame rate).</summary>
+    public static float FollowBlend(float deltaTime)
+    {
+        if (deltaTime <= 0f)
+        {
+            return 0f;
+        }
+        return 1f - (float)Math.Exp(-FOLLOW_RATE * deltaTime);
+    }
+
+    /// <summary>A dock camera that somebody flies can be flown by that player only (asked of a camera that has a pilot).</summary>
+    public static bool MayFly(bool flownByThisPlayer)
+    {
+        return flownByThisPlayer;
+    }
 }
+

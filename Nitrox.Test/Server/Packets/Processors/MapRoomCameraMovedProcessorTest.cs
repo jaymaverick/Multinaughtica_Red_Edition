@@ -12,6 +12,7 @@ using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using Nitrox.Server.Subnautica.Models.Communication;
 using Nitrox.Server.Subnautica.Models.GameLogic;
+using Nitrox.Server.Subnautica.Models.GameLogic.Bases;
 using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 
@@ -27,6 +28,7 @@ public class MapRoomCameraMovedProcessorTest
     private RecordingPacketSender packetSender = null!;
     private EntityRegistry entityRegistry = null!;
     private MapRoomCameraMovedProcessor processor = null!;
+    private ScannerRoomCameraPilots pilots = null!;
     private Player pilot = null!;
     private MapRoomEntity room = null!;
 
@@ -35,7 +37,8 @@ public class MapRoomCameraMovedProcessorTest
     {
         packetSender = new RecordingPacketSender();
         entityRegistry = new EntityRegistry(NullLogger<EntityRegistry>.Instance);
-        processor = new MapRoomCameraMovedProcessor(entityRegistry, NullLogger<MapRoomCameraMovedProcessor>.Instance);
+        pilots = new ScannerRoomCameraPilots(packetSender, entityRegistry, NullLogger<ScannerRoomCameraPilots>.Instance);
+        processor = new MapRoomCameraMovedProcessor(entityRegistry, pilots, NullLogger<MapRoomCameraMovedProcessor>.Instance);
         pilot = CreatePlayer(1);
         room = new MapRoomEntity(new NitroxId(), new NitroxId(), new NitroxInt3(0, 0, 1));
         room.Metadata = new MapRoomMetadata(new NitroxTechType("StalkerTooth"));
@@ -104,6 +107,18 @@ public class MapRoomCameraMovedProcessorTest
 
         kept.TypeToScan.Should().Be(new NitroxTechType("Quartz"));
         kept.Cameras.Should().ContainSingle().Which.Should().BeEquivalentTo(Out(1));
+    }
+
+    [TestMethod]
+    public async Task ALetGoFromAPlayerWhoIsNotThePilotIsIgnored()
+    {
+        Player other = CreatePlayer(2);
+        pilots.TryTake(new ScannerRoomCameraPilots.Camera(room.Id, 1), other.SessionId, other.Name, out _, out _).Should().BeTrue();
+
+        await Send(room.Id, Out(1));
+
+        Stored.Cameras.Should().BeEmpty("the other player flies that camera, theirs is the say on where it is");
+        packetSender.SentToOthers.Should().BeEmpty();
     }
 
     private static Player CreatePlayer(ushort sessionId)

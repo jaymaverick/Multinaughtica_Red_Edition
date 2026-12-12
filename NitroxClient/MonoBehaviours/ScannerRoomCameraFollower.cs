@@ -16,9 +16,15 @@ public class ScannerRoomCameraFollower : MonoBehaviour
     private bool hasTarget;
     private bool bodyWasKinematic;
     private bool holdingBody;
+    private bool stopped;
 
     public void Follow(Vector3 position, Quaternion rotation)
     {
+        // stopped this frame (Destroy waits for the end of the frame): a late pose must not light it again
+        if (stopped)
+        {
+            return;
+        }
         if (!mapRoomCamera)
         {
             mapRoomCamera = GetComponent<MapRoomCamera>();
@@ -44,6 +50,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         }
         holdingBody = false;
         hasTarget = false;
+        stopped = true;
         SetLights(false);
         Destroy(this);
     }
@@ -68,13 +75,14 @@ public class ScannerRoomCameraFollower : MonoBehaviour
     }
 
     /// <summary>
-    /// The game lights a camera only on the screen of the player who controls it (ControlCamera turns them on, FreeCamera off). Do the same for a camera another player flies.
+    /// The game lights a camera only on the screen of the player who controls it (ControlCamera turns them on). Do the same for a camera another player flies.
+    /// The lights are never turned off while this player controls the camera (it took over a camera it was following).
     /// </summary>
     private void SetLights(bool on)
     {
         if (mapRoomCamera && mapRoomCamera.lightsParent)
         {
-            mapRoomCamera.lightsParent.SetActive(on);
+            ScannerRoomCameraLights.Set(mapRoomCamera, on, "another player flies it");
         }
     }
 

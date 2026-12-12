@@ -293,6 +293,11 @@ public static class ScannerRoomCameraSync
                 ScannerRoomLog.CameraLine($"{name} is not moved: {ScannerRoomLog.LocalPlayerName()} is flying it here");
                 return;
             }
+            // Nobody flies it now (a let-go or the stored state): unlit, as the game leaves a camera nobody controls
+            if (!camera.TryGetComponent(out ScannerRoomCameraFollower _))
+            {
+                ScannerRoomCameraLights.Set(camera, false, "nobody flies it");
+            }
             bool inItsDock = camera.dockingPoint == dock && dock.cameraDocked;
             if (state.Docked)
             {

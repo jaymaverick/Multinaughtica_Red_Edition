@@ -24,6 +24,7 @@ public sealed partial class MapRoomCameraDocking_UndockCamera_Drone_Patch : Nitr
         if (__state && !marker)
         {
             ScannerRoomLog.Docked(__instance, __state, false);
+            ScannerRoomCameras.KeepLocal(__state);
         }
         if (!__state || !marker || !ScoutDrone.Of(__state, out ScoutDrone drone))
         {

@@ -25,6 +25,30 @@ public static class ScannerRoomLog
     public const string ROOM_TAG = "[ScannerRoom]";
     public const string CAMERA_TAG = "[Cameras]";
 
+    /// <summary>The TechType name of a scanner room's camera (the Scout Drone of the Cyclops has its own).</summary>
+    public const string CAMERA_TECH_TYPE = "MapRoomCamera";
+
+    static ScannerRoomLog()
+    {
+        Application.quitting += () => Leaving = true;
+    }
+
+    /// <summary>
+    /// True from the moment the player left the server (or the game quits) until the next join: every room and camera of the world is destroyed then, which is not a change to log
+    /// (it filled the log with "removed" lines at every exit) and not a room that went away (<see cref="ScannerRoomCameras.RemoveStrays" /> does nothing).
+    /// </summary>
+    public static bool Leaving { get; private set; }
+
+    public static void OnJoiningServer()
+    {
+        Leaving = false;
+    }
+
+    public static void OnLeftServer()
+    {
+        Leaving = true;
+    }
+
     public static void RoomLine(string message)
     {
         Log.Info($"{ROOM_TAG} {message}");
@@ -264,8 +288,12 @@ public static class ScannerRoomLog
                 return;
             }
             MapRoomFunctionality room = RoomOf(dock);
-            CameraLine($"dock of {NameOf(room)} in {BaseOf(dock)} has {NameOf(camera)}, made by this client{(dock.deserialized ? " from saved data" : "")}, {Battery(camera)}");
             WatchCamera(camera, room);
+            if (camera.TryGetComponent(out MapRoomCameraLogWatcher watcher))
+            {
+                watcher.Docked = dock.cameraDocked;
+            }
+            CameraLine($"dock of {NameOf(room)} in {BaseOf(dock)} has {NameOf(camera)}, made by this client{(dock.deserialized ? " from saved data" : "")}");
         }
         catch (Exception exception)
         {
@@ -320,6 +348,10 @@ public static class ScannerRoomLog
             MapRoomFunctionality room = RoomOf(dock);
             CameraLine($"{NameOf(camera)} {(docked ? "docked in" : "left")} a dock of {NameOf(room)} on this client");
             WatchCamera(camera, room);
+            if (camera.TryGetComponent(out MapRoomCameraLogWatcher watcher))
+            {
+                watcher.Docked = docked;
+            }
         }
         catch (Exception exception)
         {
@@ -357,6 +389,25 @@ public static class ScannerRoomLog
         catch (Exception exception)
         {
             Log.Error(exception, $"{CAMERA_TAG} could not log a drop");
+        }
+    }
+
+    /// <summary>A camera that the server sent (one that a player picked up, dropped or crafted: those have an id and are items like any other).</summary>
+    public static void CameraFromServer(GameObject gameObject, Nitrox.Model.Subnautica.DataStructures.GameLogic.Entity entity)
+    {
+        try
+        {
+            if (!gameObject || !gameObject.TryGetComponent(out MapRoomCamera camera) || !IsScannerRoomCamera(camera))
+            {
+                return;
+            }
+            string where = camera.gameObject.activeInHierarchy ? $"in the world at {Position(camera.transform.position)}" : $"in {entity.ParentId}";
+            CameraLine($"{NameOf(camera)} arrived from the server as {entity.GetType().Name}, {where}");
+            WatchCamera(camera, null);
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, $"{CAMERA_TAG} could not log a camera from the server");
         }
     }
 }

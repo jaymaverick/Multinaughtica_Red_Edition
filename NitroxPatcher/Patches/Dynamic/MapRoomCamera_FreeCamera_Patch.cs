@@ -4,8 +4,9 @@ using NitroxClient.GameLogic;
 namespace NitroxPatcher.Patches.Dynamic;
 
 /// <summary>
-/// Log only (<c>[Cameras]</c>): a player lets go of a scanner room's camera (exit key, out of range, no power, the camera destroyed). Logged only when the camera was really controlled, where it was
+/// <c>[Cameras]</c>: a player lets go of a scanner room's camera (exit key, out of range, no power, the camera destroyed). Logged only when the camera was really controlled, where it was
 /// left (see <see cref="ScannerRoomLog" />). The Scout Drone of the Cyclops is left out.
+/// Also makes sure that a local dock camera that was let go cannot be taken into an inventory (<see cref="ScannerRoomCameras.KeepLocal" />).
 /// </summary>
 public sealed partial class MapRoomCamera_FreeCamera_Patch : NitroxPatch, IDynamicPatch
 {
@@ -22,5 +23,7 @@ public sealed partial class MapRoomCamera_FreeCamera_Patch : NitroxPatch, IDynam
         {
             ScannerRoomLog.LetGo(__instance);
         }
+        // the player's own copy of a dock camera stays out of the inventory (ScannerRoomCameras)
+        ScannerRoomCameras.KeepLocal(__instance);
     }
 }

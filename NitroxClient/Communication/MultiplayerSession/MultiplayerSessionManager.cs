@@ -136,6 +136,7 @@ namespace NitroxClient.Communication.MultiplayerSession
             if (sessionConnectionState.CurrentStage == MultiplayerSessionConnectionStage.SESSION_RESERVED)
             {
                 Log.PlayerName = username;
+                ScannerRoomLog.OnJoiningServer();
             }
         }
 
@@ -148,6 +149,7 @@ namespace NitroxClient.Communication.MultiplayerSession
             AuthenticationContext = null;
             Reservation = null;
             LargeStorage.UseLocalSize();
+            ScannerRoomLog.OnLeftServer();
         }
     }
 }

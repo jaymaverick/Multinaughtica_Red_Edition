@@ -56,6 +56,46 @@ internal static class WorldAudit
     }
 
     /// <summary>
+    ///     The ids that <see cref="Run" /> counts as duplicates, with what claims them (type, tech type, parent), at most <paramref name="max" />: the count alone did not say which entity a new
+    ///     duplicate is (a <c>duplicate ids: 1</c> appeared after a scanner room camera was picked up and dropped, live test of 2026-12-12).
+    /// </summary>
+    internal static List<string> DescribeDuplicates(IReadOnlyCollection<Entity> all, int max)
+    {
+        List<string> found = [];
+        Dictionary<NitroxId, Entity> byId = new(all.Count);
+        foreach (Entity entity in all)
+        {
+            if (byId.TryGetValue(entity.Id, out Entity? first))
+            {
+                if (found.Count < max)
+                {
+                    found.Add($"id {entity.Id}: {Describe(first)} and {Describe(entity)}");
+                }
+            }
+            else
+            {
+                byId[entity.Id] = entity;
+            }
+        }
+        foreach (Entity entity in all)
+        {
+            foreach (Entity child in entity.ChildEntities)
+            {
+                if (found.Count < max && byId.TryGetValue(child.Id, out Entity? registered) && !ReferenceEquals(registered, child))
+                {
+                    found.Add($"id {child.Id}: registered as {Describe(registered)}, another copy listed under {entity.GetType().Name} {entity.Id} as {Describe(child)}");
+                }
+            }
+        }
+        return found;
+    }
+
+    private static string Describe(Entity entity)
+    {
+        return $"{entity.GetType().Name} ({entity.TechType?.Name ?? "no tech type"}, parent {entity.ParentId?.ToString() ?? "none"})";
+    }
+
+    /// <summary>
     ///     How many top-level entities each batch holds (an entity that came from the baked game data counts for the batch it was generated for, any other for the batch it stands in).
     ///     Compared before and after a restart, a number that moved says that a batch was generated again.
     /// </summary>

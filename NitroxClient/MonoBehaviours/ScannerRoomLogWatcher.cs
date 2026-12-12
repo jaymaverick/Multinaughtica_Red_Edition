@@ -8,7 +8,8 @@ namespace NitroxClient.MonoBehaviours;
 
 /// <summary>
 /// Put on a scanner room by <see cref="ScannerRoomLog.WatchRoom" />, only for the <c>[ScannerRoom]</c> log: a summary a few seconds after the room appeared on this client (its screen, its
-/// target, its docks and their cameras), its screen going off or on (which is what the room's power does), and the room going away. It changes nothing in the game.
+/// target, its docks and their cameras), its screen going off or on (which is what the room's power does), and the room going away. When the room goes away it also has its local
+/// cameras that are out in the water removed (<see cref="ScannerRoomCameras.RemoveStrays" />).
 /// </summary>
 public class ScannerRoomLogWatcher : MonoBehaviour
 {
@@ -93,10 +94,16 @@ public class ScannerRoomLogWatcher : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (ScannerRoomLog.Leaving)
+        {
+            return;
+        }
         try
         {
             ScannerRoomLog.RoomLine($"{roomName} in {baseName} removed from this client");
             MapRoomCameraLogWatcher.ReportCamerasLeftBehind(room, roomName);
+            // its local cameras that are out in the water have no dock to go back to (ScannerRoomCameras)
+            ScannerRoomCameras.RemoveStrays(MapRoomCameraLogWatcher.CamerasOf(room), roomName);
         }
         catch (Exception exception)
         {

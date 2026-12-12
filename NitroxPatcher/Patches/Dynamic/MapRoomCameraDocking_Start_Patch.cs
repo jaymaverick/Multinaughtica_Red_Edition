@@ -17,5 +17,6 @@ public sealed partial class MapRoomCameraDocking_Start_Patch : NitroxPatch, IDyn
     {
         MapRoomCameraBatteries.InstallLocalDefault(__instance.camera, __instance.deserialized);
         ScannerRoomLog.DockMadeCamera(__instance);
+        ScannerRoomCameras.KeepLocal(__instance.camera);
     }
 }

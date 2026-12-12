@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
@@ -300,7 +299,7 @@ internal sealed class BuildingManager
         return true;
     }
 
-    public bool ReplacePieceByGhost(Player player, PieceDeconstructed pieceDeconstructed, [NotNullWhen(true)] out Entity? removedEntity, out int operationId)
+    public bool ReplacePieceByGhost(Player player, PieceDeconstructed pieceDeconstructed, out Entity? removedEntity, out int operationId)
     {
         if (!entityRegistry.TryGetEntityById(pieceDeconstructed.BaseId, out BuildEntity buildEntity))
         {
@@ -334,7 +333,9 @@ internal sealed class BuildingManager
         buildEntity.BaseData = pieceDeconstructed.BaseData;
         buildEntity.OperationId++;
         operationId = buildEntity.OperationId;
-        logger.ZLogInformation($"{LOG_TAG} {player.Name} deconstructed piece {pieceDeconstructed.PieceId} ({removedEntity.TechType}) of base {pieceDeconstructed.BaseId} into unfinished piece {ghostEntity.Id}, operation {operationId}");
+        // Most pieces (corridors, rooms, foundations) are only cells of the base, not entities of their own: then nothing was removed
+        string removedPiece = removedEntity != null ? $" ({removedEntity.TechType})" : "";
+        logger.ZLogInformation($"{LOG_TAG} {player.Name} deconstructed piece {pieceDeconstructed.PieceId}{removedPiece} of base {pieceDeconstructed.BaseId} into unfinished piece {ghostEntity.Id}, operation {operationId}");
         return true;
     }
 

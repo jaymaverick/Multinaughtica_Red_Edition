@@ -27,6 +27,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         {
             TakeOutOfDock();
             HoldBody();
+            SetLights(true);
             // the first pose is where it is now: no slide across the map from where this copy was
             transform.SetPositionAndRotation(position, rotation);
         }
@@ -43,6 +44,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         }
         holdingBody = false;
         hasTarget = false;
+        SetLights(false);
         Destroy(this);
     }
 
@@ -62,6 +64,17 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         {
             home.Dock.UndockCamera();
             ScannerRoomLog.CameraLine($"{ScannerRoomLog.NameOf(mapRoomCamera)} left its dock on this client: another player flies it");
+        }
+    }
+
+    /// <summary>
+    /// The game lights a camera only on the screen of the player who controls it (ControlCamera turns them on, FreeCamera off). Do the same for a camera another player flies.
+    /// </summary>
+    private void SetLights(bool on)
+    {
+        if (mapRoomCamera && mapRoomCamera.lightsParent)
+        {
+            mapRoomCamera.lightsParent.SetActive(on);
         }
     }
 

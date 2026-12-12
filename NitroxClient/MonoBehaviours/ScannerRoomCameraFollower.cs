@@ -52,7 +52,7 @@ public class ScannerRoomCameraFollower : MonoBehaviour
         holdingBody = false;
         hasTarget = false;
         stopped = true;
-        SetLights(false, "nobody flies it");
+        // the lights stay as the pilot left them (the game does the same on the pilot's screen); the let-go that follows says so too
         Destroy(this);
     }
 

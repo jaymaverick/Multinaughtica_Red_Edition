@@ -15,7 +15,7 @@ internal sealed class MapRoomCameraPoseProcessor(ScannerRoomCameraPilots pilots)
         {
             return;
         }
-        if (pilots.AcceptPose(new ScannerRoomCameraPilots.Camera(packet.RoomId, packet.Dock), context.Sender.SessionId, packet.Position, packet.Rotation))
+        if (pilots.AcceptPose(new ScannerRoomCameraPilots.Camera(packet.RoomId, packet.Dock), context.Sender.SessionId, packet.Position, packet.Rotation, packet.LightsOn))
         {
             await context.SendToOthersAsync(packet);
         }

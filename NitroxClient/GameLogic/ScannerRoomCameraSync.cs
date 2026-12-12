@@ -168,7 +168,9 @@ public static class ScannerRoomCameraSync
             // In its own dock, or out (a camera in the room's other dock is sent as out, where it is)
             bool docked = camera.dockingPoint == home.Dock && home.Dock.cameraDocked;
             Transform transform = camera.transform;
-            MapRoomMetadata.CameraState state = new(number, docked, transform.position.ToDto(), transform.rotation.ToDto());
+            // the game leaves the lights as the pilot had them: so does everybody else
+            bool lightsOn = camera.lightsParent && camera.lightsParent.activeSelf;
+            MapRoomMetadata.CameraState state = new(number, docked, transform.position.ToDto(), transform.rotation.ToDto(), lightsOn);
             known[(roomId, number)] = state;
             NitroxServiceLocator.LocateService<IPacketSender>().Send(new MapRoomCameraMoved(roomId, state));
             ScannerRoomLog.CameraLine($"the camera of dock {number} of {ScannerRoomLog.NameOf(room)} is {Where(state)}: sent to the server and the other players");
@@ -293,10 +295,10 @@ public static class ScannerRoomCameraSync
                 ScannerRoomLog.CameraLine($"{name} is not moved: {ScannerRoomLog.LocalPlayerName()} is flying it here");
                 return;
             }
-            // Nobody flies it now (a let-go or the stored state): unlit, as the game leaves a camera nobody controls
+            // Nobody flies it now (a let-go or the stored state): lit as the last pilot left it
             if (!camera.TryGetComponent(out ScannerRoomCameraFollower _))
             {
-                ScannerRoomCameraLights.Set(camera, false, "nobody flies it");
+                ScannerRoomCameraLights.Set(camera, state.LightsOn, state.LightsOn ? "the last pilot left them on" : "the last pilot left them off");
             }
             bool inItsDock = camera.dockingPoint == dock && dock.cameraDocked;
             if (state.Docked)

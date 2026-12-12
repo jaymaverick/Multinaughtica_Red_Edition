@@ -98,12 +98,13 @@ public class ScannerRoomCameraPilotsTest
     public async Task APilotWhoDisconnectsLeavesTheCameraWhereItWasLastSeen()
     {
         pilots.TryTake(dock1, first, "frankiess", out _, out _);
-        pilots.AcceptPose(dock1, first, new NitroxVector3(-733f, -106f, -31f), NitroxQuaternion.Identity);
+        pilots.AcceptPose(dock1, first, new NitroxVector3(-733f, -106f, -31f), NitroxQuaternion.Identity, true);
 
-        IReadOnlyList<(ScannerRoomCameraPilots.Pilot Pilot, (NitroxVector3 Position, NitroxQuaternion Rotation)? Pose)> released = pilots.ReleaseSession(first);
+        IReadOnlyList<(ScannerRoomCameraPilots.Pilot Pilot, (NitroxVector3 Position, NitroxQuaternion Rotation, bool LightsOn)? Pose)> released = pilots.ReleaseSession(first);
 
         released.Should().ContainSingle();
         released[0].Pose!.Value.Position.Should().Be(new NitroxVector3(-733f, -106f, -31f));
+        released[0].Pose!.Value.LightsOn.Should().BeTrue("the lights stay as the pilot had them");
         pilots.Snapshot().Should().BeEmpty();
         await Task.CompletedTask;
     }

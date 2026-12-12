@@ -80,8 +80,6 @@ public static class ScannerRoomCameraFlight
             {
                 sender.End();
             }
-            // as on the other screens: a camera nobody flies is unlit
-            ScannerRoomCameraLights.Set(camera, false, "this player let go");
             if (!ScannerRoomCameraSync.TryGetSlot(camera, out NitroxId roomId, out int dock) || flying != (roomId, dock))
             {
                 return;

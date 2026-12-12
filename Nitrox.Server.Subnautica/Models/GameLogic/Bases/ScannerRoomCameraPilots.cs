@@ -26,7 +26,7 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
 
     private readonly object gate = new();
     private readonly Dictionary<Camera, Pilot> pilots = [];
-    private readonly Dictionary<Camera, (NitroxVector3 Position, NitroxQuaternion Rotation)> lastPose = [];
+    private readonly Dictionary<Camera, (NitroxVector3 Position, NitroxQuaternion Rotation, bool LightsOn)> lastPose = [];
     private readonly IPacketSender packetSender = packetSender;
     private readonly EntityRegistry entityRegistry = entityRegistry;
     private readonly ILogger<ScannerRoomCameraPilots> logger = logger;
@@ -73,7 +73,7 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
     }
 
     /// <summary>A pose of the camera from <paramref name="session" />: kept and passed on only when that player is its pilot.</summary>
-    public bool AcceptPose(Camera camera, SessionId session, NitroxVector3 position, NitroxQuaternion rotation)
+    public bool AcceptPose(Camera camera, SessionId session, NitroxVector3 position, NitroxQuaternion rotation, bool lightsOn = false)
     {
         lock (gate)
         {
@@ -81,7 +81,7 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
             {
                 return false;
             }
-            lastPose[camera] = (position, rotation);
+            lastPose[camera] = (position, rotation, lightsOn);
             return true;
         }
     }
@@ -95,15 +95,15 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
     }
 
     /// <summary>The player is gone: the cameras they flew are let go of, each with the last pose they sent (none when no pose arrived).</summary>
-    public IReadOnlyList<(Pilot Pilot, (NitroxVector3 Position, NitroxQuaternion Rotation)? Pose)> ReleaseSession(SessionId session)
+    public IReadOnlyList<(Pilot Pilot, (NitroxVector3 Position, NitroxQuaternion Rotation, bool LightsOn)? Pose)> ReleaseSession(SessionId session)
     {
         lock (gate)
         {
-            List<(Pilot, (NitroxVector3, NitroxQuaternion)?)> released = [];
+            List<(Pilot, (NitroxVector3, NitroxQuaternion, bool)?)> released = [];
             foreach (Pilot pilot in pilots.Values.Where(pilot => pilot.Session == session).ToList())
             {
                 pilots.Remove(pilot.Camera);
-                (NitroxVector3, NitroxQuaternion)? last = lastPose.TryGetValue(pilot.Camera, out (NitroxVector3, NitroxQuaternion) pose) ? pose : null;
+                (NitroxVector3, NitroxQuaternion, bool)? last = lastPose.TryGetValue(pilot.Camera, out (NitroxVector3, NitroxQuaternion, bool) pose) ? pose : null;
                 released.Add((pilot, last));
                 lastPose.Remove(pilot.Camera);
             }
@@ -134,7 +134,7 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
 
     public async Task OnEventAsync(ISessionCleaner.Args args)
     {
-        foreach ((Pilot pilot, (NitroxVector3 Position, NitroxQuaternion Rotation)? pose) in ReleaseSession(args.Session.Id))
+        foreach ((Pilot pilot, (NitroxVector3 Position, NitroxQuaternion Rotation, bool LightsOn)? pose) in ReleaseSession(args.Session.Id))
         {
             await packetSender.SendPacketToOthersAsync(Released(pilot), pilot.Session);
             if (!pose.HasValue || !entityRegistry.TryGetEntityById(pilot.Camera.RoomId, out MapRoomEntity? room))
@@ -143,7 +143,7 @@ internal sealed class ScannerRoomCameraPilots(IPacketSender packetSender, Entity
                 continue;
             }
             // Where the pilot had it last is where it stays, for everybody and in the save
-            MapRoomMetadata.CameraState state = new(pilot.Camera.Dock, false, pose.Value.Position, pose.Value.Rotation);
+            MapRoomMetadata.CameraState state = new(pilot.Camera.Dock, false, pose.Value.Position, pose.Value.Rotation, pose.Value.LightsOn);
             room.Metadata = MapRoomMetadata.WithCamera(room.Metadata as MapRoomMetadata, state);
             await packetSender.SendPacketToOthersAsync(new MapRoomCameraMoved(pilot.Camera.RoomId, state), pilot.Session);
             logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {pilot.Name} disconnected while flying the camera of dock {pilot.Camera.Dock} of room {pilot.Camera.RoomId}: left out at {pose.Value.Position}");

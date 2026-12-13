@@ -399,6 +399,11 @@ A passive Cyclops module (**Cyclops Drone Bay**) and a craftable item (**Scout D
   nothing (`ScoutDrone.SyncBatteryAndLights`). The server keeps the parts that a report does not know (a hit says nothing about the battery), saves them with the drone and gives them to a player who joins. The log
   lines are `scout drone: sent lights on, battery 87.0/100 (flying)`, `scout drone: lights on as the operator has them`, `scout drone: battery 80.0/100 from the server (was 100.0 on this copy)` and
   `scout drone: the lights of this copy changed on their own: put back off, as the server has them`.
+  **The drone never pushes its own Cyclops** (MRE 1.9.0.7): the dock holds it overlapping the hull's port wing, and the play-test of 2026-12-13 saw the Cyclops slide sideways with nobody at the helm while the drone sat
+  there ("scout drone: hit left_wing at 0.0 m/s", and `[NitroxCyclops] nobody steers the hull and it moved by itself`). Every client makes physics ignore each pair of a drone collider and a solid collider of its own
+  Cyclops (`ScoutDrone.IgnoreOwnHull`, again every 5 seconds; logged as `scout drone: its N colliders ignore the M solid colliders of its own Cyclops`); the operator is still stopped at the hull by the sweep. A drone
+  flown home with a move key held is no longer undocked again in the same frame (the game undocks a docked drone at the first move input): it stays in the dock until the keys are let go, or 1.5 seconds
+  (`scout drone: docked; it stays in the dock until the move keys are let go`).
 * **Saved with the world.** The bay is kept in memory only; what the save keeps is the metadata of the drone's entity (`ScoutDroneMetadata`: the Cyclops whose bay it belongs to, docked or not, and its health). The first
   player who joins gets the bays rebuilt from it, and a drone in the dock is placed with its Cyclops on the server, so that the cells it is loaded in follow the Cyclops. A client report of a drone is its health; the bay part is
   the server's. A client that spawns the drone puts it into the dock as soon as it exists there (however late), and never lets go of a drone before the server's settings arrived.

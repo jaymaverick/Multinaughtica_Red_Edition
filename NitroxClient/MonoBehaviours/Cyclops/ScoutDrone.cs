@@ -77,8 +77,49 @@ public class ScoutDrone : MonoBehaviour
     /// <summary>This client is the operator of the drone: it may be controlled here (the game's <c>CanBeControlled</c> is false for a scout drone otherwise, so that no scanner room screen can fly it).</summary>
     public bool LocalOperator { get; set; }
 
-    /// <summary>The bay whose dock the drone belongs to, as far as this client knows (the leash measures from it).</summary>
-    public DroneBay Bay { get; set; }
+    private DroneBay bay;
+
+    /// <summary>The bay whose dock the drone belongs to, as far as this client knows (the leash measures from it). The drone's contacts with that bay's hull are switched off (<see cref="IgnoreOwnHull" />).</summary>
+    public DroneBay Bay
+    {
+        get => bay;
+        set
+        {
+            if (bay == value)
+            {
+                return;
+            }
+            bay = value;
+            nextHullIgnore = 0f;
+            hullIgnoreLogged = -1;
+        }
+    }
+
+    // ---- the drone and its own hull (see IgnoreOwnHull)
+
+    private const float HULL_IGNORE_SECONDS = 5f;
+    private float nextHullIgnore;
+    private int hullIgnoreLogged = -1;
+    private static readonly List<Collider> droneColliders = [];
+
+    /// <summary>The operator docked the drone while a move key was held: the game would undock it again in the same frame (it undocks a docked drone at the first move input). It stays until the keys are let go.</summary>
+    public bool HoldInDock { get; private set; }
+
+    private float holdSince;
+
+    /// <summary>A key that is still held this long after the dock is meant: the drone leaves (and a wish that the game no longer updates in the dock cannot keep it there for good).</summary>
+    private const float HOLD_IN_DOCK_SECONDS = 1.5f;
+
+    public void HoldInDockUntilInputReleased()
+    {
+        if (!LocalOperator || HoldInDock)
+        {
+            return;
+        }
+        HoldInDock = true;
+        holdSince = Time.time;
+        Log.Info("[VehicleUpgrades] scout drone: docked; it stays in the dock until the move keys are let go (the game would undock it again at once)");
+    }
 
     /// <summary>The scout drone of a camera, if it is one.</summary>
     public static bool Of(MapRoomCamera camera, out ScoutDrone drone)
@@ -130,6 +171,15 @@ public class ScoutDrone : MonoBehaviour
             creatureTarget.enabled = hunted;
         }
         SyncBatteryAndLights();
+        if (HoldInDock && (!LocalOperator || !docked || camera.wishDir == Vector3.zero || Time.time - holdSince > HOLD_IN_DOCK_SECONDS))
+        {
+            HoldInDock = false;
+        }
+        if (Bay && Time.time >= nextHullIgnore)
+        {
+            nextHullIgnore = Time.time + HULL_IGNORE_SECONDS;
+            IgnoreOwnHull();
+        }
         if (!docked && LocalOperator && Time.time >= nextBodyCheck)
         {
             // the operator's client moves the drone through physics: whatever made it kinematic or switched its collision off is undone (twice a second is soon enough for that)
@@ -423,6 +473,54 @@ public class ScoutDrone : MonoBehaviour
         {
             camera.chargingSound.Stop();
         }
+    }
+
+    /// <summary>
+    /// The drone never touches its own Cyclops through physics: the dock holds it overlapping the hull's port wing (left_wing), and a drone that sits there, kinematic and carried by the hull, was pushed out of the
+    /// overlap every physics step, which pushed the Cyclops sideways with nobody at the helm (play-test of 2026-12-13: "scout drone: hit left_wing at 0.0 m/s" and the hull moving by itself). Every pair of a collider of
+    /// the drone and a solid collider of its bay's Cyclops is ignored, on every client, docked or out (again every few seconds: the game forgets an ignored pair when a collider is switched off and on, and the hull
+    /// gains colliders). The operator still cannot fly through the hull: the drone is stopped by a sweep (<see cref="KeepOutOfWalls" />), which a pair that physics ignores does not change.
+    /// </summary>
+    private void IgnoreOwnHull()
+    {
+        SubRoot hull = Bay ? Bay.SubRoot : null;
+        if (!hull)
+        {
+            return;
+        }
+        droneColliders.Clear();
+        foreach (Collider own in GetComponentsInChildren<Collider>(true))
+        {
+            if (own && !own.isTrigger)
+            {
+                droneColliders.Add(own);
+            }
+        }
+        if (droneColliders.Count == 0)
+        {
+            return;
+        }
+        int pairs = 0;
+        int hullColliders = 0;
+        foreach (Collider other in hull.GetComponentsInChildren<Collider>(true))
+        {
+            if (!other || other.isTrigger || other.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+            hullColliders++;
+            foreach (Collider own in droneColliders)
+            {
+                Physics.IgnoreCollision(own, other, true);
+                pairs++;
+            }
+        }
+        if (hullColliders != hullIgnoreLogged)
+        {
+            hullIgnoreLogged = hullColliders;
+            Log.Info($"[VehicleUpgrades] scout drone: its {droneColliders.Count} colliders ignore the {hullColliders} solid colliders of its own Cyclops {hull.name} ({pairs} pairs): it cannot push the hull");
+        }
+        droneColliders.Clear();
     }
 
     /// <summary>This client charges the drone in the dock right now (it is the bay's recharge authority and nobody else flies the drone).</summary>

@@ -13,9 +13,17 @@ public sealed partial class MapRoomCameraDocking_UndockCamera_Drone_Patch : Nitr
 {
     private static readonly MethodInfo TARGET_METHOD = Reflect.Method((MapRoomCameraDocking t) => t.UndockCamera());
 
-    public static void Prefix(MapRoomCameraDocking __instance, out MapRoomCamera __state)
+    public static bool Prefix(MapRoomCameraDocking __instance, out MapRoomCamera __state)
     {
         __state = __instance.camera;
+        // The operator flew it home with a move key held: the game's first move input after the dock would undock it in the same frame (the play-test of 2026-12-13 saw Dock and Undock in one millisecond,
+        // which left the drone "out" at the dock against the hull); it stays until the keys are let go
+        if (__state && __instance.GetComponent<DroneDockMarker>() && ScoutDrone.Of(__state, out ScoutDrone held) && held.HoldInDock && held.LocalOperator)
+        {
+            __state = null;
+            return false;
+        }
+        return true;
     }
 
     public static void Postfix(MapRoomCameraDocking __instance, MapRoomCamera __state)

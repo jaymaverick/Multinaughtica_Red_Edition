@@ -31,6 +31,11 @@ public sealed partial class MapRoomCameraDocking_DockCamera_Drone_Patch : Nitrox
         if (marker && ScoutDrone.Of(camera, out ScoutDrone drone))
         {
             camera.transform.SetParent(__instance.transform, true);
+            // flown home: the move key that brought it in must not take it out again in the same frame
+            if (drone.LocalOperator && camera.wishDir != UnityEngine.Vector3.zero)
+            {
+                drone.HoldInDockUntilInputReleased();
+            }
             // Flown home by its operator, or put there: told to the server (not when the bay carries out what the server said)
             if (marker.Bay)
             {

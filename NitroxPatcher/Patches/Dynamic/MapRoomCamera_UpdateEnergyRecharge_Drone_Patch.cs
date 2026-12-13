@@ -1,11 +1,12 @@
 using System.Reflection;
+using NitroxClient.GameLogic;
 using NitroxClient.MonoBehaviours.Cyclops;
 
 namespace NitroxPatcher.Patches.Dynamic;
 
 /// <summary>
 /// The dock's recharge of a scout drone is the mod's (<see cref="ScoutDrone.RechargeStep" />): the game's takes a tenth of the battery from the Cyclops' power relay every frame, on every client, which would
-/// drain each client's copy of the relay. A scanner room's camera keeps the game's.
+/// drain each client's copy of the relay. A scanner room's camera is kept full instead (<see cref="ScannerRoomCameraBattery.KeepFull" />): it never runs flat and draws no base power, and it takes no damage (<see cref="ScannerRoomCameraBattery.KeepWhole" />).
 /// </summary>
 public sealed partial class MapRoomCamera_UpdateEnergyRecharge_Drone_Patch : NitroxPatch, IDynamicPatch
 {
@@ -15,7 +16,9 @@ public sealed partial class MapRoomCamera_UpdateEnergyRecharge_Drone_Patch : Nit
     {
         if (!ScoutDrone.Of(__instance, out ScoutDrone drone))
         {
-            return true;
+            ScannerRoomCameraBattery.KeepFull(__instance);
+            ScannerRoomCameraBattery.KeepWhole(__instance);
+            return false;
         }
         drone.RechargeStep();
         return false;

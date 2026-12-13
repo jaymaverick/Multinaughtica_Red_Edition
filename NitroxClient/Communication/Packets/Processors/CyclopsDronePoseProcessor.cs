@@ -9,7 +9,11 @@ internal sealed class CyclopsDronePoseProcessor : IClientPacketProcessor<Cyclops
 {
     public Task Process(ClientProcessorContext context, CyclopsDronePose packet)
     {
-        DroneBay.Find(packet.CyclopsId)?.OnPose(packet);
+        DroneBay bay = DroneBay.Find(packet.CyclopsId);
+        if (bay)
+        {
+            bay.OnPose(packet);
+        }
         return Task.CompletedTask;
     }
 }

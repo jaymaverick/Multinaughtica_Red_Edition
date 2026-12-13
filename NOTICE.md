@@ -15,7 +15,7 @@ Nitrox is free software released under the GNU General Public License, version 3
 
 - **Vehicle upgrades**: new modules for the Seamoth, the Prawn Suit and the Cyclops (depth modules, an afterburner, solar chargers, a power share, tow hooks, a rider bar), two extra module slots per vehicle, eight quick slots for the player, and the server settings for their numbers.
 - **Cyclops crew stations**: a navigator console with a terrain hologram, a gunner station, an engineer console, and a drone bay that launches short-lived scout drones.
-- **Teamwork features**: quick ping, buddy oxygen, crafting from base and Cyclops lockers, player statistics in the PDA's player list, a saving indicator, and a button that clears the PDA's databank badges.
+- **Teamwork features**: quick ping, buddy oxygen, crafting from base and Cyclops lockers, shared Pathfinder Tool discs, player statistics in the PDA's player list, a saving indicator, and a button that clears the PDA's databank badges.
 - **Player models and emotes**: a reader for glTF (`.glb`) models, the way a model follows the player's body, the hands, first-person view, an emote wheel, the choice of a model and its announcement to the other players, and shared emotes between models. No model file is included.
 - **Synchronisation fixes** in many areas (bases, vehicles, creatures, the story, other players' movement, world generation and saving), and a repair of worlds that a server restart had damaged.
 - **Connection key**: client and server only talk to a server of the same build of the fork (`CoopProtocol`).

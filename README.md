@@ -41,6 +41,7 @@ On top of Nitrox's multiplayer, this fork also has (see `docs/coop` for the deta
 - Quick ping: look at something and press the middle mouse button, and everybody sees a marker (`docs/coop/QUICK_PING.md`).
 - Buddy oxygen: hold a key next to a teammate who is low on air to share yours (`docs/coop/BUDDY_OXYGEN.md`).
 - Crafting from the lockers of a base or a Cyclops (`docs/coop/CRAFTING.md`).
+- Shared Pathfinder discs: every player sees the discs of the Pathfinder Tool, and the server keeps them over a restart (`docs/coop/PATHFINDER.md`).
 - A line under every other player's name in the PDA's player list (health, food and water, distance, depth, vehicle), a "Saving..." indicator when the server saves, and a "Clear all" button for the PDA's databank badges.
 
 **Player models and emotes** (`docs/coop/PLAYER_MODELS.md`)

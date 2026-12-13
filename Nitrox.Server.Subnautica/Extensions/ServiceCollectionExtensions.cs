@@ -180,6 +180,7 @@ internal static partial class ServiceCollectionExtensions
                     .AddSingleton<PlayerModelLedger>()
                     .AddSingleton<VehicleTowRegistry>()
                     .AddSingleton<CyclopsNavRegistry>()
+                    .AddSingleton<PathfinderDiscRegistry>()
                     .AddSingleton<SeamothRiderArbiter>()
                     .AddSingleton<CyclopsGunnerArbiter>()
                     .AddSingleton<CyclopsEngineerArbiter>()

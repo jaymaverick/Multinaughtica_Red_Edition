@@ -10,7 +10,7 @@ using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager, EntitySimulation entitySimulation, WorldEntityManager worldEntityManager, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry, CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, ILogger<EntityDestroyedPacketProcessor> logger) : IAuthPacketProcessor<EntityDestroyed>
+internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager, EntitySimulation entitySimulation, WorldEntityManager worldEntityManager, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry, CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, PathfinderDiscRegistry pathfinderDiscRegistry, ILogger<EntityDestroyedPacketProcessor> logger) : IAuthPacketProcessor<EntityDestroyed>
 {
     private readonly ILogger<EntityDestroyedPacketProcessor> logger = logger;
     private readonly PlayerManager playerManager = playerManager;
@@ -22,6 +22,7 @@ internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager
     private readonly CyclopsGunnerArbiter cyclopsGunnerArbiter = cyclopsGunnerArbiter;
     private readonly CyclopsEngineerArbiter cyclopsEngineerArbiter = cyclopsEngineerArbiter;
     private readonly CyclopsDroneArbiter cyclopsDroneArbiter = cyclopsDroneArbiter;
+    private readonly PathfinderDiscRegistry pathfinderDiscRegistry = pathfinderDiscRegistry;
 
     public async Task Process(AuthProcessorContext context, EntityDestroyed packet)
     {
@@ -40,6 +41,8 @@ internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager
         await cyclopsEngineerArbiter.BroadcastEndedAsync(cyclopsEngineerArbiter.CyclopsGone(packet.Id), CyclopsEngineerSeatReason.CyclopsDestroyed);
         // ... and the scout drone of a destroyed Cyclops is gone
         await cyclopsDroneArbiter.BroadcastEndedAsync(cyclopsDroneArbiter.CyclopsGone(packet.Id), CyclopsDroneSeatReason.CyclopsDestroyed);
+        // ... and the discs of a destroyed Pathfinder Tool (put in a trash can, say) are gone, on every screen
+        await pathfinderDiscRegistry.EntityDestroyedAsync(packet.Id);
 
         if (destroyed && ScannerRoomLogRules.IsScannerRoomCamera(entity))
         {

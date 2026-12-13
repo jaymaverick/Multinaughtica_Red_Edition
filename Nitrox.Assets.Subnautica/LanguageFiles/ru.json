@@ -75,7 +75,6 @@
     "Nitrox_ResyncRequested": "Запрос на ресинхронизацию баз отправлен",
     "Nitrox_SafeBuilding": "Безопасное строительство",
     "Nitrox_SafeBuildingLog": "Журнал безопасного строительства",
-    "Nitrox_ScannerRoomWarn": "Обратите внимание: комнаты сканирования работают некорректно в этой версии Nitrox. Ожидается множество ошибок.",
     "Nitrox_ServerEntry_DeleteWarning": "Вы уверены, что хотите удалить этот сервер?",
     "Nitrox_ServerStopped": "Сервер был остановлен",
     "Nitrox_Settings_Bandwidth": "Настройки пропускной способности",

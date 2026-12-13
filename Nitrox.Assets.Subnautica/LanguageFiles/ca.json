@@ -75,7 +75,6 @@
     "Nitrox_ResyncRequested": "S'ha emès una sol·licitud de resincronització per a les bases",
     "Nitrox_SafeBuilding": "Guardar edifici",
     "Nitrox_SafeBuildingLog": "Guardar registre de construcció",
-    "Nitrox_ScannerRoomWarn": "Nota: les sales d'escàners no funcionen correctament en aquesta versió de Nitrox. Espereu molts errors.",
     "Nitrox_ServerEntry_DeleteWarning": "Estàs segur que vols suprimir aquest servidor?",
     "Nitrox_ServerStopped": "El servidor s'ha aturat",
     "Nitrox_Settings_Bandwidth": "Configuració d'ample de banda",

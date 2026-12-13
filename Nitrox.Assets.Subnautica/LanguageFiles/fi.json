@@ -75,7 +75,6 @@
     "Nitrox_ResyncRequested": "Tukikohdille on lähetetty uudelleensynkronointipyyntö",
     "Nitrox_SafeBuilding": "Turvallinen rakennus",
     "Nitrox_SafeBuildingLog": "Turvallisen rakennuksen loki",
-    "Nitrox_ScannerRoomWarn": "Huomioithan: skannerihuoneet eivät toimi oikein Nitroxin tässä versiossa. Varaudu lukuisiin bugeihin.",
     "Nitrox_ServerEntry_DeleteWarning": "Oletko varma, että haluat poistaa tämän palvelimen?",
     "Nitrox_ServerStopped": "Palvelin on pysäytetty",
     "Nitrox_Settings_Bandwidth": "Kaistanleveyden asetukset",

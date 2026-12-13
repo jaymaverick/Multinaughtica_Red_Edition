@@ -75,7 +75,6 @@
     "Nitrox_ResyncRequested": "Realizou uma solicitação de ressincronização para bases",
     "Nitrox_SafeBuilding": "Construção segura",
     "Nitrox_SafeBuildingLog": "Registro de construção segura",
-    "Nitrox_ScannerRoomWarn": "Atenção: as salas de scanner não funcionam corretamente nesta versão do Nitrox. Espere muitos bugs.",
     "Nitrox_ServerEntry_DeleteWarning": "Tem certeza de que deseja excluir este servidor?",
     "Nitrox_ServerStopped": "O servidor foi desligado",
     "Nitrox_Settings_Bandwidth": "Configurações de largura de banda",

@@ -10,7 +10,7 @@ namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
 internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, JoiningManager joiningManager, HibernateService hibernateService, EntitySimulation entitySimulation, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry,
     CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, PlayerModelLedger playerModelLedger,
-    ScannerRoomCameraPilots scannerRoomCameraPilots)
+    ScannerRoomCameraPilots scannerRoomCameraPilots, PathfinderDiscRegistry pathfinderDiscRegistry)
     : IAuthPacketProcessor<PlayerSyncFinished>
 {
     private readonly EntitySimulation entitySimulation = entitySimulation;
@@ -25,6 +25,7 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
     private readonly CyclopsDroneArbiter cyclopsDroneArbiter = cyclopsDroneArbiter;
     private readonly PlayerModelLedger playerModelLedger = playerModelLedger;
     private readonly ScannerRoomCameraPilots scannerRoomCameraPilots = scannerRoomCameraPilots;
+    private readonly PathfinderDiscRegistry pathfinderDiscRegistry = pathfinderDiscRegistry;
 
     public async Task Process(AuthProcessorContext context, PlayerSyncFinished packet)
     {
@@ -55,6 +56,8 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
         await playerModelLedger.SendSnapshotAsync(context.Sender.SessionId);
         // ... and who flies which scanner room camera
         await scannerRoomCameraPilots.SendSnapshotAsync(context.Sender.SessionId);
+        // ... and the discs of the Pathfinder Tools that are out (docs/coop/PATHFINDER.md)
+        await pathfinderDiscRegistry.SendSnapshotAsync(context.Sender.SessionId);
 
         joiningManager.SyncFinishedCallback?.Invoke();
     }

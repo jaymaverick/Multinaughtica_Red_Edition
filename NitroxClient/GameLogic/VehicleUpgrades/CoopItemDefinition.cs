@@ -38,11 +38,8 @@ public enum CoopItemKind
     /// <summary>Passive Cyclops module: a console in the engine room routes the power, vents the engine heat and shows the damage (feature group 3, station 3).</summary>
     EngineerConsole,
 
-    /// <summary>Passive Cyclops module: a dock on the hull holds a scout drone and a console in the engine room flies it (feature group 3, station 4).</summary>
-    DroneBay,
-
-    /// <summary>The scout drone itself: a craftable item (not a module) cloned from the game's camera drone, put into the bay of a Cyclops (feature group 3, station 4).</summary>
-    ScoutDrone
+    /// <summary>Passive Cyclops module: the vehicle bay terminal launches scout drones for a set time (feature group 3, station 4).</summary>
+    DroneBay
 }
 
 public readonly struct CoopIngredient

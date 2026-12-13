@@ -32,10 +32,10 @@ public class DroneLayoutTest
     }
 
     [TestMethod]
-    public void TheDockIsOutsideTheHullOnThePortSideAtTheHeightOfTheConsole()
+    public void TheLaunchPointIsOutsideTheHullOnThePortSideAtTheHeightOfTheConsole()
     {
-        DroneLayout.DockCenter.X.Should().BeGreaterThan(EngineerConsoleLayout.PORT_WALL_X, "beyond the engine room's wall on the port side");
-        DroneLayout.DockCenter.Z.Should().Be(DroneLayout.PanelCenter.Z, "level with the console");
-        DroneLayout.UNDOCK_DISTANCE.Should().BeGreaterThan(DroneLayout.DockTriggerSize.Z / 2f, "a drone that leaves is put outside the trigger, or it would dock again at once");
+        DroneLayout.LaunchPoint.X.Should().BeGreaterThan(EngineerConsoleLayout.PORT_WALL_X, "beyond the engine room's wall on the port side");
+        DroneLayout.LaunchPoint.X.Should().BeGreaterThan(5.2f + 2f, "clear of the port wing, which the old dock at 5.2 m overlapped");
+        DroneLayout.LaunchPoint.Z.Should().Be(DroneLayout.PanelCenter.Z, "level with the console");
     }
 }

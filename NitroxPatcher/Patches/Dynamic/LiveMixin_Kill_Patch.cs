@@ -35,9 +35,8 @@ public sealed partial class LiveMixin_Kill_Patch : NitroxPatch, IDynamicPatch
         }
 
         // We don't broadcast if we don't have objectId or if the object is whitelisted,
-        // in which case kill broadcast is managed differently (the vehicles and the Cyclops have their own patches; the Scout Drone has none, it is announced here like any object that is destroyed on death)
-        if (!__instance.TryGetNitroxId(out NitroxId objectId) ||
-            (Resolve<LiveMixinManager>().IsWhitelistedUpdateType(__instance) && !__instance.GetComponent<ScoutDrone>()))
+        // in which case kill broadcast is managed differently (the vehicles and the Cyclops have their own patches)
+        if (!__instance.TryGetNitroxId(out NitroxId objectId) || Resolve<LiveMixinManager>().IsWhitelistedUpdateType(__instance))
         {
             return;
         }

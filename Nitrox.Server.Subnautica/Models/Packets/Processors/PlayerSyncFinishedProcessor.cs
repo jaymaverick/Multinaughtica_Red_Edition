@@ -9,7 +9,7 @@ using Nitrox.Server.Subnautica.Services;
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
 internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, JoiningManager joiningManager, HibernateService hibernateService, EntitySimulation entitySimulation, VehicleTowRegistry vehicleTowRegistry, SeamothRiderArbiter seamothRiderArbiter, CyclopsNavRegistry cyclopsNavRegistry,
-    CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, EntityRegistry entityRegistry, PlayerModelLedger playerModelLedger,
+    CyclopsGunnerArbiter cyclopsGunnerArbiter, CyclopsEngineerArbiter cyclopsEngineerArbiter, CyclopsDroneArbiter cyclopsDroneArbiter, PlayerModelLedger playerModelLedger,
     ScannerRoomCameraPilots scannerRoomCameraPilots)
     : IAuthPacketProcessor<PlayerSyncFinished>
 {
@@ -23,7 +23,6 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
     private readonly CyclopsGunnerArbiter cyclopsGunnerArbiter = cyclopsGunnerArbiter;
     private readonly CyclopsEngineerArbiter cyclopsEngineerArbiter = cyclopsEngineerArbiter;
     private readonly CyclopsDroneArbiter cyclopsDroneArbiter = cyclopsDroneArbiter;
-    private readonly EntityRegistry entityRegistry = entityRegistry;
     private readonly PlayerModelLedger playerModelLedger = playerModelLedger;
     private readonly ScannerRoomCameraPilots scannerRoomCameraPilots = scannerRoomCameraPilots;
 
@@ -50,8 +49,7 @@ internal class PlayerSyncFinishedProcessor(SessionManager sessionManager, Joinin
         await cyclopsGunnerArbiter.SendSnapshotAsync(context.Sender.SessionId);
         // ... and who sits at the engineer consoles and what the engineers have set (the Cyclops Engineer Console)
         await cyclopsEngineerArbiter.SendSnapshotAsync(context.Sender.SessionId);
-        // ... and who flies the scout drones and which bays hold one (the Cyclops Drone Bay), the bays of a saved world rebuilt first
-        cyclopsDroneArbiter.RestoreFrom(entityRegistry);
+        // ... and who flies the scout drones and which Cyclopses wait for the cooldown of their drone bay (the Cyclops Drone Bay)
         await cyclopsDroneArbiter.SendSnapshotAsync(context.Sender.SessionId);
         // ... and which custom player models the others wear (docs/coop/PLAYER_MODELS.md); this player announces his own choice after his initial sync
         await playerModelLedger.SendSnapshotAsync(context.Sender.SessionId);

@@ -184,6 +184,7 @@ internal static partial class ServiceCollectionExtensions
                     .AddSingleton<CyclopsGunnerArbiter>()
                     .AddSingleton<CyclopsEngineerArbiter>()
                     .AddSingleton<CyclopsDroneArbiter>()
+                    .AddHostedService<CyclopsDroneClockService>()
                     .AddSingleton<ScannerRoomCameraPilots>()
                     .AddSingleton<EntitySimulation>()
                     .AddSingleton<EscapePodManager>()

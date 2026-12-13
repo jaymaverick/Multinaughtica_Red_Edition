@@ -55,8 +55,7 @@ public class LiveMixinManager
         Vehicle vehicle = entity.GetComponent<Vehicle>();
         SubRoot subRoot = entity.GetComponent<SubRoot>();
 
-        // The scout drone's health is its operator's, like a vehicle's: a creature that bites it on another client reports the hit to the one who flies it
-        return vehicle || (subRoot && subRoot.isCyclops) || entity.GetComponent<NitroxClient.MonoBehaviours.Cyclops.ScoutDrone>();
+        return vehicle || (subRoot && subRoot.isCyclops);
     }
     
     public bool ShouldBroadcastDeath(LiveMixin liveMixin)

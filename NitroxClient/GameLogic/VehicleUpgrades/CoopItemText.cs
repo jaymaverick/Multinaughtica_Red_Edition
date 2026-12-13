@@ -55,8 +55,8 @@ public static class CoopItemText
                                  float engineerSpeedBonus = VehicleUpgradeSettingsRules.DEFAULT_ENGINEER_SPEED_BONUS, float overdriveSeconds = VehicleUpgradeSettingsRules.DEFAULT_OVERDRIVE_SECONDS,
                                  float overdriveCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_OVERDRIVE_COOLDOWN_SECONDS, float shieldSaving = VehicleUpgradeSettingsRules.DEFAULT_SHIELD_SAVING,
                                  float ventCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_VENT_COOLDOWN_SECONDS, float silentRunningBonus = VehicleUpgradeSettingsRules.DEFAULT_SILENT_RUNNING_BONUS,
-                                 float droneSpeedFactor = VehicleUpgradeSettingsRules.DEFAULT_DRONE_SPEED_FACTOR, float droneRange = VehicleUpgradeSettingsRules.DEFAULT_DRONE_RANGE, float droneHealth = VehicleUpgradeSettingsRules.DEFAULT_DRONE_HEALTH,
-                                 float zapEnergy = VehicleUpgradeSettingsRules.DEFAULT_ZAP_ENERGY, float zapCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_ZAP_COOLDOWN_SECONDS, float zapRadius = VehicleUpgradeSettingsRules.DEFAULT_ZAP_RADIUS)
+                                 float droneSpeedFactor = VehicleUpgradeSettingsRules.DEFAULT_DRONE_SPEED_FACTOR, float droneRange = VehicleUpgradeSettingsRules.DEFAULT_DRONE_RANGE, float droneLaunchEnergy = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LAUNCH_ENERGY,
+                                 float droneLifetimeSeconds = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LIFETIME_SECONDS, float droneCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_DRONE_COOLDOWN_SECONDS)
         {
             TerrainSonarRange = terrainSonarRange;
             ClearanceWarningDistance = clearanceWarningDistance;
@@ -71,10 +71,9 @@ public static class CoopItemText
             SilentRunningBonus = silentRunningBonus;
             DroneSpeedFactor = droneSpeedFactor;
             DroneRange = droneRange;
-            DroneHealth = droneHealth;
-            ZapEnergy = zapEnergy;
-            ZapCooldownSeconds = zapCooldownSeconds;
-            ZapRadius = zapRadius;
+            DroneLaunchEnergy = droneLaunchEnergy;
+            DroneLifetimeSeconds = droneLifetimeSeconds;
+            DroneCooldownSeconds = droneCooldownSeconds;
         }
 
         public float TerrainSonarRange { get; }
@@ -90,18 +89,17 @@ public static class CoopItemText
         public float SilentRunningBonus { get; }
         public float DroneSpeedFactor { get; }
         public float DroneRange { get; }
-        public float DroneHealth { get; }
-        public float ZapEnergy { get; }
-        public float ZapCooldownSeconds { get; }
-        public float ZapRadius { get; }
+        public float DroneLaunchEnergy { get; }
+        public float DroneLifetimeSeconds { get; }
+        public float DroneCooldownSeconds { get; }
 
         public static GroupThreeNumbers Defaults => new(VehicleUpgradeSettingsRules.DEFAULT_TERRAIN_SONAR_RANGE, VehicleUpgradeSettingsRules.DEFAULT_CLEARANCE_WARNING_DISTANCE);
 
         public static GroupThreeNumbers Current => new(VehicleUpgradeSettings.TerrainSonarRange, VehicleUpgradeSettings.ClearanceWarningDistance, VehicleUpgradeSettings.GunnerShotEnergy,
                                                        VehicleUpgradeSettings.GunnerCooldownSeconds, VehicleUpgradeSettings.GunnerRange, VehicleUpgradeSettings.EngineerSpeedBonus, VehicleUpgradeSettings.OverdriveSeconds,
                                                        VehicleUpgradeSettings.OverdriveCooldownSeconds, VehicleUpgradeSettings.ShieldSaving, VehicleUpgradeSettings.VentCooldownSeconds, VehicleUpgradeSettings.SilentRunningBonus,
-                                                       VehicleUpgradeSettings.DroneSpeedFactor, VehicleUpgradeSettings.DroneRange, VehicleUpgradeSettings.DroneHealth, VehicleUpgradeSettings.ZapEnergy,
-                                                       VehicleUpgradeSettings.ZapCooldownSeconds, VehicleUpgradeSettings.ZapRadius);
+                                                       VehicleUpgradeSettings.DroneSpeedFactor, VehicleUpgradeSettings.DroneRange, VehicleUpgradeSettings.DroneLaunchEnergy, VehicleUpgradeSettings.DroneLifetimeSeconds,
+                                                       VehicleUpgradeSettings.DroneCooldownSeconds);
     }
 
     public static string Tooltip(CoopItemDefinition item, float extraDepthPerModule, float afterburnerSpeed, float afterburnerSeconds, float afterburnerCooldown, float afterburnerEnergy, float solarSeamoth,
@@ -148,10 +146,9 @@ public static class CoopItemText
         text = text.Replace("{silentBonus}", Number(groupThree.SilentRunningBonus * 100f));
         text = text.Replace("{droneSpeed}", Number(groupThree.DroneSpeedFactor));
         text = text.Replace("{droneRange}", Number(groupThree.DroneRange));
-        text = text.Replace("{droneHealth}", Number(groupThree.DroneHealth));
-        text = text.Replace("{zapEnergy}", Number(groupThree.ZapEnergy));
-        text = text.Replace("{zapCooldown}", Number(groupThree.ZapCooldownSeconds));
-        text = text.Replace("{zapRadius}", Number(groupThree.ZapRadius));
+        text = text.Replace("{droneEnergy}", Number(groupThree.DroneLaunchEnergy));
+        text = text.Replace("{droneLifetime}", Number(groupThree.DroneLifetimeSeconds));
+        text = text.Replace("{droneCooldown}", Number(groupThree.DroneCooldownSeconds));
         if (!enabled && !item.Adopted)
         {
             text += " Switched off on this server: it does nothing.";

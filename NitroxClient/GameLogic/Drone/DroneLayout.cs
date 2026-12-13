@@ -35,14 +35,11 @@ public static class DroneLayout
 
     public static readonly (float X, float Y, float Z) LookAt = (1.02f, 0.50f, 4.90f);
 
-    /// <summary>The middle of the dock, outside the port flank (first guess: the hull's trigger box is 9 m wide, so its skin is about 4.5 m out).</summary>
-    public static readonly (float X, float Y, float Z) DockCenter = (5.20f, 0.50f, 4.90f);
-
-    /// <summary>The trigger of the dock (big enough to catch a drone that comes home).</summary>
-    public static readonly (float X, float Y, float Z) DockTriggerSize = (3.00f, 3.00f, 3.00f);
-
-    /// <summary>How far outward from the dock the drone is put when it leaves (metres along the dock's outward direction): clear of the trigger, so that it does not dock again at once.</summary>
-    public const float UNDOCK_DISTANCE = 2.2f;
+    /// <summary>
+    /// Where a Scout Drone is launched, in the hull's frame: outside the port flank, level with the console, 7.4 m out (the hull's trigger box is 9 m wide, so its skin is about 4.5 m out; the old dock at 5.2 m overlapped
+    /// the port wing, which is what pushed the Cyclops sideways in the play-test of 2026-12-13).
+    /// </summary>
+    public static readonly (float X, float Y, float Z) LaunchPoint = (7.40f, 0.50f, 4.90f);
 
     /// <summary>Whether a point in the hull's frame is inside the hand-target trigger (for the tests and the Debug dump).</summary>
     public static bool InsideHandTarget((float X, float Y, float Z) point)

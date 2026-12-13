@@ -22,7 +22,7 @@ using static Nitrox.Server.Subnautica.Models.Packets.Processors.PlayerParentScen
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
 /// <summary>
-///     The drone bay is ended from processors of other packets (the Cyclops left, destroyed or turned into a wreck, the drone destroyed, the player dead). These run the processors, so that a deleted hook line fails a test.
+///     A Scout Drone is ended from processors of other packets (the Cyclops left, destroyed or turned into a wreck, the pilot dead). These run the processors, so that a deleted hook line fails a test.
 /// </summary>
 [TestClass]
 public class CyclopsDroneHooksTest
@@ -39,16 +39,15 @@ public class CyclopsDroneHooksTest
     private static async Task<(CyclopsDroneArbiter Arbiter, NitroxId DroneId)> ArbiterWithAFlyingDrone(IPacketSender packetSender, NitroxId cyclopsId, Player operatorPlayer)
     {
         CyclopsDroneArbiter arbiter = new(packetSender);
-        NitroxId droneId = new();
-        arbiter.Load(cyclopsId, droneId);
-        arbiter.TrySit(cyclopsId, operatorPlayer.SessionId, operatorPlayer.Name, out _);
-        arbiter.SetDocked(cyclopsId, droneId, false);
+        SessionId simulator = (ushort)40;
+        arbiter.TrySit(cyclopsId, operatorPlayer.SessionId, operatorPlayer.Name, out _, out _, simulator);
+        arbiter.ConfirmPaid(cyclopsId, operatorPlayer.SessionId, simulator, 90_000L, 60_000L, out _).Should().BeTrue();
         await Task.CompletedTask;
-        return (arbiter, droneId);
+        return (arbiter, null!);
     }
 
     [TestMethod]
-    public async Task LeavingTheCyclopsEndsTheOperatorsSeatThroughTheSubRootProcessor()
+    public async Task LeavingTheCyclopsEndsThePilotsDroneThroughTheSubRootProcessor()
     {
         PlayerParentScene scene = new(PlayerStart.IN_SUB);
         (CyclopsDroneArbiter drones, _) = await ArbiterWithAFlyingDrone(scene.PacketSender, scene.SubRoot.Id, scene.Player);
@@ -61,7 +60,7 @@ public class CyclopsDroneHooksTest
     }
 
     [TestMethod]
-    public async Task MovingWithinTheSameCyclopsKeepsTheOperatorsSeat()
+    public async Task MovingWithinTheSameCyclopsKeepsThePilotsDrone()
     {
         PlayerParentScene scene = new(PlayerStart.IN_SUB);
         (CyclopsDroneArbiter drones, _) = await ArbiterWithAFlyingDrone(scene.PacketSender, scene.SubRoot.Id, scene.Player);
@@ -74,7 +73,7 @@ public class CyclopsDroneHooksTest
     }
 
     [TestMethod]
-    public async Task TheDeathOfTheOperatorEndsTheSeatThroughTheDeathProcessor()
+    public async Task TheDeathOfThePilotEndsTheDroneThroughTheDeathProcessor()
     {
         IPacketSender packetSender = Substitute.For<IPacketSender>();
         Player operatorPlayer = CreatePlayer(2);
@@ -89,7 +88,7 @@ public class CyclopsDroneHooksTest
     }
 
     [TestMethod]
-    public async Task ACyclopsThatBecomesAWreckLosesItsOperatorAndItsBayThroughTheMetadataProcessor()
+    public async Task ACyclopsThatBecomesAWreckLosesItsDroneThroughTheMetadataProcessor()
     {
         IPacketSender packetSender = Substitute.For<IPacketSender>();
         EntityRegistry registry = new(NullLogger<EntityRegistry>.Instance);
@@ -102,7 +101,7 @@ public class CyclopsDroneHooksTest
         await processor.Process(new AuthProcessorContext(CreatePlayer(1), packetSender), new EntityMetadataUpdate(cyclops.Id, new CyclopsMetadata(false, false, false, false, 0, 100, true)));
 
         drones.Count.Should().Be(0);
-        drones.TryGetDrone(cyclops.Id, out _, out _).Should().BeFalse("a wreck forgets its bay");
+        drones.CooldownLeft(cyclops.Id).Should().Be(0f, "a wreck forgets its cooldown");
         await packetSender.Received(1).SendPacketToAllAsync(Arg.Is<CyclopsDroneSeat>(seat => seat.Reason == CyclopsDroneSeatReason.CyclopsDestroyed && seat.SessionId == operatorPlayer.SessionId));
     }
 
@@ -116,7 +115,7 @@ public class CyclopsDroneHooksTest
     }
 
     [TestMethod]
-    public async Task ACyclopsThatIsDestroyedLosesItsOperatorAndItsBayThroughTheDestroyedProcessor()
+    public async Task ACyclopsThatIsDestroyedLosesItsDroneThroughTheDestroyedProcessor()
     {
         IPacketSender packetSender = Substitute.For<IPacketSender>();
         NitroxId cyclopsId = new();
@@ -127,24 +126,7 @@ public class CyclopsDroneHooksTest
         await processor.Process(new AuthProcessorContext(CreatePlayer(1), packetSender), new EntityDestroyed(cyclopsId));
 
         drones.Count.Should().Be(0);
-        drones.TryGetDrone(cyclopsId, out _, out _).Should().BeFalse();
+        drones.CooldownLeft(cyclopsId).Should().Be(0f);
         await packetSender.Received(1).SendPacketToAllAsync(Arg.Is<CyclopsDroneSeat>(seat => seat.Reason == CyclopsDroneSeatReason.CyclopsDestroyed));
-    }
-
-    [TestMethod]
-    public async Task ADroneThatIsDestroyedEmptiesItsBayEndsTheSeatAndEverybodyIsToldThroughTheDestroyedProcessor()
-    {
-        IPacketSender packetSender = Substitute.For<IPacketSender>();
-        NitroxId cyclopsId = new();
-        Player operatorPlayer = CreatePlayer(2);
-        (CyclopsDroneArbiter drones, NitroxId droneId) = await ArbiterWithAFlyingDrone(packetSender, cyclopsId, operatorPlayer);
-        (EntityDestroyedPacketProcessor processor, _) = DestroyedProcessor(drones, packetSender);
-
-        await processor.Process(new AuthProcessorContext(CreatePlayer(1), packetSender), new EntityDestroyed(droneId));
-
-        drones.Count.Should().Be(0);
-        drones.TryGetDrone(cyclopsId, out _, out _).Should().BeFalse("the bay is empty");
-        await packetSender.Received(1).SendPacketToAllAsync(Arg.Is<CyclopsDroneSeat>(seat => seat.Reason == CyclopsDroneSeatReason.DroneDestroyed && seat.SessionId == operatorPlayer.SessionId));
-        await packetSender.Received(1).SendPacketToAllAsync(Arg.Is<CyclopsDroneState>(state => state.CyclopsId.Equals(cyclopsId) && !state.DroneId.HasValue));
     }
 }

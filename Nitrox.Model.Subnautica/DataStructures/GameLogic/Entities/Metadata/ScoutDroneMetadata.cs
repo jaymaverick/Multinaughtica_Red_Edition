@@ -6,7 +6,9 @@ using Nitrox.Model.DataStructures;
 namespace Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 
 /// <summary>
-///     What the world keeps of a Scout Drone (docs/coop/VEHICLE_UPGRADES.md, station 4): the bay it belongs to and whether it sits in the dock, and its health. The bay (<see cref="CyclopsId" /> and
+///     Legacy (MRE 1.9.0.6 and before, when the Scout Drone was an item): nothing writes it any more, because the drone is now launched for a set time and is no entity. Kept so that a world saved by an older
+///     build still loads. What it was:
+///     what the world keeps of a Scout Drone (docs/coop/VEHICLE_UPGRADES.md, station 4): the bay it belongs to and whether it sits in the dock, and its health. The bay (<see cref="CyclopsId" /> and
 ///     <see cref="Docked" />) is the server's: it writes them whenever the bay changes and keeps them when a client reports (a client report is only its <see cref="Health" />), so a world that is saved with a drone in
 ///     the bay loads with the bay holding it again (the bays themselves are in memory only). The health is the lock holder's, as a vehicle's: it travels to the other players and is saved, so a drone that changes hands
 ///     does not come back healed.

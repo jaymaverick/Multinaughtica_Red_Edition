@@ -19,10 +19,7 @@ internal sealed class DefaultServerPacketProcessor(ILogger<DefaultServerPacketPr
         typeof(ModuleSlotRejected),
         // The route and the cooldowns of the engineer console are the server's alone (CyclopsEngineerArbiter): relayed, a client could give any Cyclops the engines route and an overdrive with no seat and no cooldown,
         // or wipe the display of the real engineer
-        typeof(CyclopsEngineerState),
-        // The state of a drone bay (which drone it holds, whether it is docked) is the server's alone (CyclopsDroneBayProcessor decides it from the requests): relayed, a client could put any Cyclops' drone into its
-        // dock or out of it for everybody
-        typeof(CyclopsDroneState)
+        typeof(CyclopsEngineerState)
     ];
 
     private readonly ILogger<DefaultServerPacketProcessor> logger = logger;

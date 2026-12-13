@@ -13,24 +13,24 @@ namespace NitroxClient.GameLogic;
 [TestClass]
 public class CoopItemsTest
 {
-    private static readonly string[] KnownPlaceholders = ["{depth}", "{speed}", "{seconds}", "{cooldown}", "{energy}", "{rate}", "{shareRange}", "{shareRate}", "{threshold}", "{reserve}", "{towPercent}", "{towDistance}", "{towAttach}", "{sonarRange}", "{clearance}", "{gunnerEnergy}", "{gunnerCooldown}", "{gunnerRange}", "{engineerSpeed}", "{overdriveSeconds}", "{overdriveCooldown}", "{shieldSaving}", "{ventCooldown}", "{silentBonus}", "{droneSpeed}", "{droneRange}", "{droneHealth}", "{zapEnergy}", "{zapCooldown}", "{zapRadius}"];
+    private static readonly string[] KnownPlaceholders = ["{depth}", "{speed}", "{seconds}", "{cooldown}", "{energy}", "{rate}", "{shareRange}", "{shareRate}", "{threshold}", "{reserve}", "{towPercent}", "{towDistance}", "{towAttach}", "{sonarRange}", "{clearance}", "{gunnerEnergy}", "{gunnerCooldown}", "{gunnerRange}", "{engineerSpeed}", "{overdriveSeconds}", "{overdriveCooldown}", "{shieldSaving}", "{ventCooldown}", "{silentBonus}", "{droneSpeed}", "{droneRange}", "{droneEnergy}", "{droneLifetime}", "{droneCooldown}"];
 
     private static int HighestVanillaTechType => Enum.GetValues(typeof(TechType)).Cast<int>().Max();
 
     [TestMethod]
-    public void TheTableHasTheSeventeenNewItemsAndTheAdoptedSolarChargerOfTheFirstGroup()
+    public void TheTableHasTheSixteenNewItemsAndTheAdoptedSolarChargerOfTheFirstGroup()
     {
-        CoopItems.All.Should().HaveCount(18);
+        CoopItems.All.Should().HaveCount(17);
         CoopItems.All.Select(item => item.Key).Should().Equal("CoopSeamothDepthModuleMK4", "CoopSeamothDepthModuleMK5", "CoopExosuitDepthModuleMK3", "CoopExosuitDepthModuleMK4", "CoopCyclopsDepthModuleMK4", "CoopCyclopsDepthModuleMK5", "CoopSeamothAfterburner", "SeamothSolarCharge", "CoopCyclopsSolarCharger",
-                                                                "CoopCyclopsPowerShare", "CoopSeamothTowHook", "CoopCyclopsTowHook", "CoopSeamothRiderBar", "CoopCyclopsTerrainSonar", "CoopCyclopsGunnerStation", "CoopCyclopsEngineerConsole", "CoopCyclopsDroneBay", "CoopScoutDrone");
+                                                                "CoopCyclopsPowerShare", "CoopSeamothTowHook", "CoopCyclopsTowHook", "CoopSeamothRiderBar", "CoopCyclopsTerrainSonar", "CoopCyclopsGunnerStation", "CoopCyclopsEngineerConsole", "CoopCyclopsDroneBay");
         CoopItems.All.Count(item => item.Kind == CoopItemKind.DepthModule).Should().Be(6);
         CoopItems.All.Count(item => item.Kind == CoopItemKind.TowHook).Should().Be(2);
         CoopItems.All.Count(item => item.Kind == CoopItemKind.TerrainSonar).Should().Be(1);
         CoopItems.All.Count(item => item.Kind == CoopItemKind.GunnerStation).Should().Be(1);
         CoopItems.All.Count(item => item.Kind == CoopItemKind.EngineerConsole).Should().Be(1);
         CoopItems.All.Count(item => item.Kind == CoopItemKind.DroneBay).Should().Be(1);
-        CoopItems.All.Count(item => item.Kind == CoopItemKind.ScoutDrone).Should().Be(1);
-        NewItems.Should().HaveCount(17);
+        NewItems.Should().HaveCount(16);
+        CoopItems.All.Should().NotContain(item => item.TechTypeNumber == 20017, "the Scout Drone item is gone: the bay launches the drones");
         CoopItems.All.Where(item => item.Adopted).Select(item => item.Key).Should().Equal("SeamothSolarCharge");
     }
 
@@ -38,7 +38,7 @@ public class CoopItemsTest
     public void TheNumbersAreFixedForever()
     {
         // Saved worlds contain these numbers as text; a build that changes one turns the items of every existing world into something else
-        NewItems.Select(item => item.TechTypeNumber).Should().Equal(20001, 20002, 20003, 20004, 20005, 20006, 20007, 20008, 20009, 20010, 20011, 20012, 20013, 20014, 20015, 20016, 20017);
+        NewItems.Select(item => item.TechTypeNumber).Should().Equal(20001, 20002, 20003, 20004, 20005, 20006, 20007, 20008, 20009, 20010, 20011, 20012, 20013, 20014, 20015, 20016);
         CoopItems.Get(CoopItems.SEAMOTH_SOLAR).TechType.Should().Be(TechType.SeamothSolarCharge, "the adopted item keeps the number the game gave it");
         CoopItems.SEAMOTH_SOLAR.Should().Be(2102);
     }
@@ -50,7 +50,7 @@ public class CoopItemsTest
             "499d6269-555e-405f-9d64-0ae1d9166499", "4de8e5e8-60cb-44fe-9e52-9926323c3850", "b39ec19b-873f-4ba3-8867-186f3e7d36f6", "f2e5fc81-2f43-4aec-a087-afb2d9d42961",
             "08a80860-71ca-4edf-a3f2-7ddb4332fbec", "5aae431e-a2bc-4631-bbe8-8f1b58d04ed8", "c34467fe-9b28-488a-8a18-31483ad29434", "b008c2c5-4ad0-4321-a776-d78ec9d83c6f", "06c26e8c-51ff-4089-8121-5f971aa402ef",
             "80269355-00d1-4bf5-980a-e97ec430a154", "c5e8cda1-be2c-4ca6-aa3c-e2a693f0fc44", "1cfe7c35-ae11-4f8a-a91f-870e612de060", "c4f46458-317a-4a26-a60e-40accb9c2f26",
-            "d73c3b12-9d53-41cf-9a83-ec77eadbc411", "247ea25f-9f3d-486b-8702-5d7f97c10d8c", "4c5fd870-c704-4ff9-a7f9-e8631d8bddbd", "f44bd6df-c8c3-431b-b392-900a6482d55c", "7e88148b-7508-444a-bc21-7527836543c1");
+            "d73c3b12-9d53-41cf-9a83-ec77eadbc411", "247ea25f-9f3d-486b-8702-5d7f97c10d8c", "4c5fd870-c704-4ff9-a7f9-e8631d8bddbd", "f44bd6df-c8c3-431b-b392-900a6482d55c");
     }
 
     [TestMethod]
@@ -198,8 +198,7 @@ public class CoopItemsTest
         Describe(CoopItems.CYCLOPS_TERRAIN_SONAR).Should().Be("AdvancedWiringKit x1, ComputerChip x2, EnameledGlass x2");
         Describe(CoopItems.CYCLOPS_GUNNER_STATION).Should().Be("AdvancedWiringKit x1, ComputerChip x2, PlasteelIngot x1");
         Describe(CoopItems.CYCLOPS_ENGINEER_CONSOLE).Should().Be("AdvancedWiringKit x1, ComputerChip x1, Lubricant x2");
-        Describe(CoopItems.CYCLOPS_DRONE_BAY).Should().Be("AdvancedWiringKit x1, Titanium x2, Lubricant x1");
-        Describe(CoopItems.SCOUT_DRONE).Should().Be("AdvancedWiringKit x1, ComputerChip x1, Battery x1, Titanium x2");
+        Describe(CoopItems.CYCLOPS_DRONE_BAY).Should().Be("AdvancedWiringKit x1, ComputerChip x1, Titanium x3, Lubricant x1");
     }
 
     [TestMethod]
@@ -256,15 +255,6 @@ public class CoopItemsTest
     {
         foreach (CoopItemDefinition item in CoopItems.All)
         {
-            if (item.Kind == CoopItemKind.ScoutDrone)
-            {
-                // the one item that is not a module: it goes into the bay, not into a slot, and takes the room of the game's camera drone in the inventory
-                item.Equipment.Should().Be(EquipmentType.None, item.Key);
-                item.QuickSlot.Should().Be(QuickSlotType.None, item.Key);
-                item.SizeX.Should().Be(2);
-                item.SizeY.Should().Be(2);
-                continue;
-            }
             EquipmentType expected = item.Vehicle switch
             {
                 CoopVehicle.Seamoth => EquipmentType.SeamothModule,

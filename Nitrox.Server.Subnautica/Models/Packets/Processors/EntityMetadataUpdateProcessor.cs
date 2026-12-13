@@ -58,10 +58,9 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
                 await SendUpdateToVisiblePlayersAsync(context, new EntityMetadataUpdate(packet.Id, merged), entity, includeSender: !merged.HasSameStateAs(reportedLighting));
                 return;
             }
-            else if (packet.NewValue is ScoutDroneMetadata reportedDrone)
+            else if (packet.NewValue is ScoutDroneMetadata)
             {
-                // The report of a drone is its health; the bay it belongs to is the server's, so a client cannot put a drone into a bay or take it out by a metadata update (see StoreDrone)
-                await SendUpdateToVisiblePlayersAsync(context, new EntityMetadataUpdate(packet.Id, StoreDrone(entity, reportedDrone)), entity);
+                // A Scout Drone is no entity any more (MRE 1.9.0.9: it is a local copy that lives for one flight); a report of the old item is not taken or passed on
                 return;
             }
             else if (packet.NewValue is MapRoomMetadata reportedRoom)
@@ -134,17 +133,6 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
     }
 
     internal static bool IsBaseEntity(Entity entity) => entity is BuildEntity;
-
-    /// <summary>Keeps what a report of a Scout Drone leaves on the entity: its health, as the reporter has it. The bay (the Cyclops and the dock) stays as the server has it. Returns what is kept, which is also what the others get.</summary>
-    internal static ScoutDroneMetadata StoreDrone(Entity entity, ScoutDroneMetadata reported)
-    {
-        ScoutDroneMetadata stored = entity.Metadata as ScoutDroneMetadata;
-        // A health that is no number, or beyond what a drone can have, is not taken (the old one stays); a negative one means "not known"
-        float health = float.IsNaN(reported.Health) || float.IsInfinity(reported.Health) ? stored?.Health ?? ScoutDroneMetadata.HEALTH_UNKNOWN : reported.Health < 0f ? ScoutDroneMetadata.HEALTH_UNKNOWN : Math.Min(reported.Health, VehicleUpgradeSettingsRules.MAX_DRONE_HEALTH);
-        ScoutDroneMetadata kept = new(stored?.CyclopsId, stored != null && stored.Docked, health);
-        entity.Metadata = kept;
-        return kept;
-    }
 
     /// <summary>Keeps what a report of a lighting panel leaves on the entity: what the press changed, and the rest as the server has it (see <see cref="CyclopsLightingMetadata.Merge" />). Returns what is kept, which is also what the others get.</summary>
     internal static CyclopsLightingMetadata StoreLighting(Entity entity, CyclopsLightingMetadata reported)

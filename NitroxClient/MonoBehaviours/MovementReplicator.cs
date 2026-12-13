@@ -627,10 +627,6 @@ public abstract class MovementReplicator : MonoBehaviour
         {
             return gameObject.AddComponent<CyclopsMovementReplicator>();
         }
-        if (gameObject.GetComponent<ScoutDrone>())
-        {
-            return gameObject.AddComponent<DroneMovementReplicator>();
-        }
         return gameObject.AddComponent<MovementReplicator>();
     }
 }

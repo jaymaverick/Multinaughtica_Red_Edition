@@ -38,14 +38,8 @@ internal sealed class EntityDestroyedPacketProcessor(PlayerManager playerManager
         await cyclopsGunnerArbiter.BroadcastEndedAsync(cyclopsGunnerArbiter.CyclopsGone(packet.Id), CyclopsGunnerSeatReason.CyclopsDestroyed);
         // ... and so is the engineer, and what was set at the engineer console
         await cyclopsEngineerArbiter.BroadcastEndedAsync(cyclopsEngineerArbiter.CyclopsGone(packet.Id), CyclopsEngineerSeatReason.CyclopsDestroyed);
-        // ... and the operator of the drone bay of a destroyed Cyclops; and a destroyed drone empties its bay and ends the seat that flew it
+        // ... and the scout drone of a destroyed Cyclops is gone
         await cyclopsDroneArbiter.BroadcastEndedAsync(cyclopsDroneArbiter.CyclopsGone(packet.Id), CyclopsDroneSeatReason.CyclopsDestroyed);
-        (NitroxId? bayCyclopsId, IReadOnlyList<CyclopsDroneArbiter.Seat> flew) = cyclopsDroneArbiter.DroneGone(packet.Id);
-        if (bayCyclopsId != null)
-        {
-            await cyclopsDroneArbiter.BroadcastEndedAsync(flew, CyclopsDroneSeatReason.DroneDestroyed);
-            await context.SendToAllAsync(cyclopsDroneArbiter.StateOf(bayCyclopsId));
-        }
 
         if (destroyed && ScannerRoomLogRules.IsScannerRoomCamera(entity))
         {

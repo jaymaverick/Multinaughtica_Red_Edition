@@ -6,7 +6,7 @@ join, and the tooltips of the modules show the real numbers of the server.
 
 ## How well this has been tested
 
-- **Tested by hand in the game by the author:** the gunner station, the navigator's hologram with marks, routes and the full rotation of the map, the helm map and its buttons, the engineer's PDA screen, the scout drone (collisions, loading it and the fly screen, docking), the Seamoth rider bar, the quick slots 5 to 8, the tow hook, and the Seamoth afterburner (the power boost module).
+- **Tested by hand in the game by the author:** the gunner station, the navigator's hologram with marks, routes and the full rotation of the map, the helm map and its buttons, the engineer's PDA screen, the scout drone of MRE 1.9.0.6 (collisions, loading it and the fly screen, docking; the launch-and-expire drone of 1.9.0.9 is not yet played), the Seamoth rider bar, the quick slots 5 to 8, the tow hook, and the Seamoth afterburner (the power boost module).
 - **Checked in a live run in a survival world:** the solar plus at the Cyclops helm by day and by night, power sharing to a Seamoth, and the engineer's fire and breach marks.
 - **Not checked in the game:** solar charging at depth. The rest of this page has unit tests and has been played less, or not at all; the sections say so where they know it.
 
@@ -30,8 +30,7 @@ join, and the tooltips of the modules show the real numbers of the server.
 | Cyclops Terrain Sonar | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, 2 Computer Chip, 2 Enameled Glass | The Cyclops |
 | Cyclops Gunner Station | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, 2 Computer Chip, Plasteel Ingot | The Cyclops |
 | Cyclops Engineer Console | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, Computer Chip, 2 Lubricant | The Cyclops |
-| Cyclops Drone Bay | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, 2 Titanium, Lubricant | The Cyclops |
-| Scout Drone | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, Computer Chip, Battery, 2 Titanium | The Cyclops |
+| Cyclops Drone Bay | Cyclops | Cyclops Fabricator | Advanced Wiring Kit, Computer Chip, 3 Titanium, Lubricant | The Cyclops |
 
 "Unlocks with" is the blueprint you must know before the new one is known; the PDA's blueprint list shows the new ones in the group of their fabricator once they are known. A world that already knows the blueprint (for example after the host switched the vehicle upgrades on for an old world) knows the new ones at the first join. With `UpgradesUnlockedFromStart=true` every blueprint is known from the
 start. Creative mode shows every recipe, as always; Freedom mode needs the blueprints like Survival. Crafting from the lockers of a base or a Cyclops (see CRAFTING.md) works for these
@@ -366,48 +365,35 @@ The log lines, all `[VehicleUpgrades] <station>: ...`: `mouse button N pressed, 
 
 ### Cyclops Drone Bay and Scout Drone (feature group 3, station 4)
 
-A passive Cyclops module (**Cyclops Drone Bay**) and a craftable item (**Scout Drone**), both from the Cyclops Fabricator. This section describes what is built so far
-(the console and the drone on the client, the other players: the seat, the bay on the server, the drone's movement and health, the marks and the zapper). Tested by hand in the game: the drone's collisions, loading it and the fly screen, and docking. The zapper and the range limit have not been confirmed in the game.
+A passive Cyclops module (**Cyclops Drone Bay**) from the Cyclops Fabricator. With it in the upgrade console, the vehicle bay terminal launches **Scout Drones**: small, disposable camera drones for a quick look where
+the Cyclops' own cameras cannot reach. A drone is no item and cannot be crafted, docked or picked up (MRE 1.9.0.9; until 1.9.0.6 it was a craftable item that lived in a dock on the hull, which pushed the Cyclops
+sideways, and it carried a zapper, which is gone).
 
-* **The drone** is the game's own camera drone (`MapRoomCamera`) of a clone of its prefab with its own TechType, so nothing changes for the scanner room's cameras. It keeps what the game gives it: the controls (look,
-  move in six directions, auto-move, the light, the exit key), the HUD (health, battery, distance, "connecting", "no signal"), the screen static, the first move input undocks it. What the mod changes: the thrust
-  (`DroneSpeedFactor` times the Seamoth's 11 m/s: the drone's drag is 2, so the thrust is worked out from the live rigidbody), the health (`DroneHealth`; the game's drone has 400), collisions (they hurt only above 12 m/s, so
-  that a bump at 22 m/s does not take the drone apart), no Stalker carry-off, and the recharge. **It collides with the terrain and the bases** like the game's drone: on the client that flies it the drone is a body that
-  physics moves, not a kinematic one, with its collider on and continuous dynamic collision detection (`ScoutDrone.ConfigureFlightBody`; the prefab's plain continuous detection sweeps against static colliders only, and a base
-  carries a rigidbody of its own); what it had to change, and the first impacts (what it hit and how fast), are in the log ("scout drone: flight body ...", "scout drone: hit ...").
-* **The console** is the **left screen of the vehicle bay terminal** (the terminal in the docking bay that shows the docked Seamoth or Prawn Suit; its left screen, the one with the wave graphic, did nothing). The mod draws on it
-  (`DroneTerminalScreen`, on the canvas of the centre screen, 712 canvas units to its left, which the game's own pointer pipeline takes) a heading, the state of the bay ("DOCKED, 96 PERCENT", "DRONE OUT", "BAY EMPTY") and who flies it,
-  and two round bubbles in the look of the centre screen's module bubble (copies of it, without the game's scripts): the **load bubble** (empty while the bay is, the drone's icon while it holds one) takes a Scout Drone
-  from the inventory into the bay, and the **fly bubble** (a triangle) flies the one that is there. The first builds had a panel on the engine; the play-test of coop.12 moved the drone here (the Drone Bay module still goes
-  into the game's Upgrade Console). The game's own control takes over from there: the view is the drone's, and **the player's body stays standing where it used the terminal**: the control moves the camera and not the body, and
-  before this the body was found in the middle of the ship while the drone flew; the bay now keeps the body at its place in the hull's frame every frame and tells the Cyclops pawn (`DroneBay.KeepBodyAtTheTerminal`, logged when
-  it had to put the body back), so that the others see it there too.
-  exit key gives the control back. The bay holds one drone; to take it out, pick it up from the dock. The console flies the bay's drone **wherever it is**: in the dock, out flying or adrift (the operator left the seat, died, or left
-  the Cyclops and left the drone out), even past the range, where the leash only lets it come back. "The Scout Drone is out of reach" means the bay's drone is out but its cell is not loaded on this client (it cannot be flown from here).
-* **The dock** is the game's `MapRoomCameraDocking` on a trigger outside the hull (port flank, level with the engine room's console of the first builds), parented to the Cyclops so that the drone rides along; it nudges the drone out when it leaves and takes
-  it back when it flies in. A scanner room's dock takes no scout drone and the Cyclops' dock no scanner room camera. The drone recharges in the dock at a fixed 4 energy per second (25 seconds from flat); the Cyclops does
-  not pay for it, because the Cyclops' energy can only be changed by the client that simulates it and the drone's battery by the client that flies it (a later item can route it through the Power Share).
-* **With other players.** One operator per Cyclops, and a player sits at one drone console at a time (`CyclopsDroneSeat`: the first request wins, the server tells everybody; the seat ends when the operator leaves the
-  console, leaves the Cyclops, dies, disconnects, or when the Cyclops or the drone is destroyed). The bay (which drone it holds, docked or out) is the server's and is told to everybody (`CyclopsDroneState`, the server's alone:
-  a client that sends one is ignored); a client reports what its player does (`CyclopsDroneBay`: load, unload, dock, undock) and the server decides: a load needs a player aboard and a real Scout Drone (a drone that the bay holds out is
-  docked again by a load when nobody flies it), an unload (the drone picked up by hand, from the dock or out in the water where it was left adrift) a player within 60 m of the drone or the Cyclops, and not while somebody flies it
-  (the seat ends with the drone), a dock and an undock the operator; a request that is turned down is answered with the bay as it is, to the sender alone. The operator's client takes the drone's exclusive lock and the drone moves like a vehicle (30 times a second to the others, `DroneMovementReplicator`); a drone in its dock is carried by the hull
-  and sends nothing. Its health is the lock holder's, as a vehicle's, and travels with the drone. Exactly one client recharges the drone in the dock: the one that simulates the Cyclops; the battery's charge travels from it.
-* **Saved with the world.** The bay is kept in memory only; what the save keeps is the metadata of the drone's entity (`ScoutDroneMetadata`: the Cyclops whose bay it belongs to, docked or not, and its health). The first
-  player who joins gets the bays rebuilt from it, and a drone in the dock is placed with its Cyclops on the server, so that the cells it is loaded in follow the Cyclops. A client report of a drone is its health; the bay part is
-  the server's. A client that spawns the drone puts it into the dock as soon as it exists there (however late), and never lets go of a drone before the server's settings arrived.
-* **Marks.** The operator aims the drone's view at something and presses the **left hand button** (the mark key): a mark is placed where the view meets the world (a ray of 300 m from the drone, not through the drone,
+* **Launching.** The left screen of the vehicle bay terminal (the one with the wave graphic, `DroneTerminalScreen`) shows the bay's state ("ready", "drone out, 74 s", "next drone in 41 s"), who flies the drone, and
+  one round **launch** bubble. A launch costs `DroneLaunchEnergy` (50) of the Cyclops' energy, free in creative. The player at the terminal asks the server (`CyclopsDroneSeat` Take); the server checks the Cyclops is
+  live, the player is aboard, nobody flies its drone, the player flies no other drone and the Cyclops' cooldown is over, then asks the player whose game simulates the Cyclops to pay (Pay). That player's client checks
+  the module and takes the energy (`PowerSystem.ConsumeEnergy`, as the gunner's shots are paid, because only that client changes the Cyclops' energy) and answers (Paid). Only a paid launch flies: the server tells
+  everybody (Seated, with the seconds it has). A launch is refused with a message when nobody simulates the Cyclops, when it lacks the energy, during the cooldown, or when somebody else flies the drone.
+* **Flying.** The drone appears at the launch point outside the port flank (7.4 m out, clear of the hull) and the pilot flies it with the game's own camera-drone control; the body stays standing at the terminal.
+  The drone flies `DroneSpeedFactor` times the Seamoth's speed, collides with the terrain and bases (`ScoutDrone.KeepOutOfWalls`), and never touches its own Cyclops (`ScoutDrone.IgnoreOwnHull`). Its battery is kept
+  full and **it takes no damage** (as the scanner room's cameras). A countdown ("SIGNAL 74 s") is a line of the game's camera HUD, under the distance, and turns red for the last 10 seconds, with a warning message. The terminal gives the cost as a share of a full Cyclops, as the helm shows power ("Uses 4% of the Cyclops' power" with six power cells); the pilot reads what the launch took and what is left ("Used 4% Cyclops energy, 37% left", from the client that paid). While the cells hold less than a launch costs, the terminal reads "no power" and does not launch, and the wait for the next drone is **frozen**: the client that simulates the Cyclops tells the server when the power of a launch is gone and when it is back (`CyclopsDroneSeat` Power), the server stops the wait and lets it go on from where it stopped, and everybody is told (a wait that starts without power starts frozen). Server log: `the scout drone wait of <id> is frozen: no power, N s left` / `goes on: power is back`; client log: `Cyclops <id> has not the power of a launch (… of …); told the server` and `the wait of Cyclops <id> is frozen (no power)`.
+* **The end.** After `DroneLifetimeSeconds` (90) the drone **self-destructs**: a harmless flash, "signal lost", and the pilot is back at the terminal. Leaving the console (the exit key) ends it at once, and so do
+  leaving the Cyclops, dying, disconnecting, the module coming out and the Cyclops being destroyed. The next launch of that Cyclops waits `DroneCooldownSeconds` (60) from the end of the last drone. The server
+  owns the clock: the pilot's client ends the drone on time, and the server ends a drone itself 3 seconds past its time if the pilot's client did not (`CyclopsDroneClockService`), and gives up a launch the simulator
+  did not pay within 4 seconds.
+* **With other players.** The drone is no entity of the world: every client makes its own copy of the game's camera drone when the server says a drone was launched (also a player who joins, or who loads the Cyclops
+  while a drone flies) and removes it with the flash when the server says it ended. The pilot's client sends where the drone is and whether its lights are on a few times a second (`CyclopsDronePose`; the server
+  passes it on from the pilot of a drone that flies only). The other copies follow it and **show the pilot's lights**; a copy whose lights change on their own is put back. Log lines: `scout drone: the pilot
+  switched the lights on: sent to the others` (pilot), `scout drone: the pilot has the lights on: this copy shows them so` and `scout drone: the lights of this copy changed on their own: put back off, as the
+  pilot has them` (the others).
+* **Marks.** The pilot aims the drone's view at something and presses the **left hand button** (the mark key): a mark is placed where the view meets the world (a ray of 300 m from the drone, not through the drone,
   the Cyclops or the player). A creature is a **threat** (red, named after the creature), anything else a **resource** (teal, named after what the game calls it, "Resource" when it has no name); **reload** marks the same thing as the
-  other kind. These are two more kinds of the navigator's marks (`CyclopsNavChanged`, kinds 3 and 4): the server takes them from the seated operator of that Cyclops only (the navigator console cannot place them; any
+  other kind. These are two more kinds of the navigator's marks (`CyclopsNavChanged`, kinds 3 and 4): the server takes them from the pilot of that Cyclops' drone only (the navigator console cannot place them; any
   player may remove any mark), keeps them apart from the navigator's own (16 of the drone's, 24 of the navigator's: neither fills the other's room; past 16 the oldest drone mark gives way), and every player sees them on
-  the HUD, aboard the Cyclops or not (the navigator's marks are for the players aboard). The helm hologram and the navigator console's map show them with the other marks.
-* **The zapper.** The **alternate tool** key (the drone has to be out of its dock, and the battery needs `ZapEnergy`) asks the server (`CyclopsDroneZap`): it checks the seat, that the drone is where the request says, and the
-  cooldown (`ZapCooldownSeconds`, on the server's clock; the server lets a zap pass at 80 percent of it) and tells everybody. Every client plays the effect (a flash and arcs of lightning out to `ZapRadius`) and applies it to what it
-  simulates: the Lava Larvae within the radius that sit on a vehicle or a Cyclops are knocked off, and the creatures within the radius that can flee (the game's `FleeOnDamage`, the reaction of the Seamoth's electrical defence)
-  flee. **Nothing is damaged**, and a creature that gets angry when it is hurt (the leviathans) is left alone. The operator's client pays the energy from the drone's battery when it hears its own zap.
-* **Range and static:** the picture gets static from `DroneStaticStart` of `DroneRange` (1000 m) and is full static at the range; past it the picture fades to black and the controls only let the drone come back (the
-  outward part of the input is dropped), so a drone cannot be lost by flying too far. The distance is measured from the dock.
-* **Debug commands:** `vudrone state|give|load|fly|exit|nudge dx,dy,dz|ray|track seconds|charge v|hurt v|mark [other]|rawmark kind|zap|place dx,dy,dz|placein dx,dy,dz|aim creature|ground` (`HarnessConsoleCommands.Drone.cs`).
+  the HUD, aboard the Cyclops or not. Marks outlive the drone. The helm hologram and the navigator console's map show them with the other marks.
+* **Range and static:** the picture gets static from `DroneStaticStart` of `DroneRange` (1000 m) and is full static at the range; past it the picture fades to black and the leash only lets the drone come back (the
+  outward part of the input is dropped). The distance is measured from the launch point.
+* **Debug commands:** `vudrone state|launch|exit|nudge dx,dy,dz|ray|track seconds|mark [other]|rawmark kind|aim creature|ground|place dx,dy,dz|placein dx,dy,dz`.
 
 ### Extra module slots
 
@@ -491,10 +477,9 @@ A number outside its range is clamped to the nearest limit, and a value that is 
 | `DroneSpeedFactor` | 2 | 1 to 4 | Top speed of the scout drone as a multiple of the Seamoth's (the Seamoth does 11 m/s forward, so 2 is about 22 m/s). |
 | `DroneRange` | 1000 | 200 to 3000 | Metres from its Cyclops at which the scout drone loses its signal: beyond it the picture is black and the controls only let the drone come back. |
 | `DroneStaticStart` | 0.5 | 0.1 to 0.95 | Share of the range at which the static begins to cover the picture (0.5 is from half the range). |
-| `DroneHealth` | 100 | 20 to 400 | Health of a scout drone (the game's camera drone has 400, a Seamoth 200). |
-| `ZapEnergy` | 15 | 0 to 100 | Energy that one zap takes from the drone's battery (the battery holds 100). |
-| `ZapCooldownSeconds` | 12 | 2 to 120 | Seconds after a zap before the drone can zap again. |
-| `ZapRadius` | 20 | 5 to 60 | Metres around the drone that a zap reaches. |
+| `DroneLaunchEnergy` | 50 | 0 to 500 | Cyclops energy that one launch of the scout drone takes (paid by the player whose game runs the Cyclops; free in creative). |
+| `DroneLifetimeSeconds` | 90 | 15 to 600 | Seconds that a scout drone flies before it self-destructs. |
+| `DroneCooldownSeconds` | 60 | 0 to 600 | Seconds after a scout drone ends before the same Cyclops can launch the next one. |
 | `ExtraModuleSlots` | 2 | 0 to 2 | Extra module slots for every vehicle: the Seamoth and the Prawn Suit 4 + 2, the Cyclops 6 + 2. 0 is the game as it is. A module in a slot that a lower number takes away stays in the save and returns with the slot. |
 
 A world that has these modules in it keeps them when the master switch is off; they just do nothing until it is on again.

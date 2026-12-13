@@ -4,19 +4,13 @@ namespace Nitrox.Model.Subnautica;
 
 /// <summary>
 ///     The numbers that the scout drone changes about the game's camera drone (feature group 3, station 4): the thrust for a top speed that is a multiple of the Seamoth's, the static and the black fade of a weak signal,
-///     the leash past the range, the battery.
+///     the leash past the range, and the clock of a flight (its lifetime, the cooldown, the server's grace).
 /// </summary>
 [TestClass]
 public class ScoutDroneRulesTest
 {
     // the game's step: 50 physics steps per second
     private const float STEP = 0.02f;
-
-    [TestMethod]
-    public void TheServersNameOfTheItemIsTheNumberOfTheClientsItem()
-    {
-        ScoutDroneRules.ITEM_TECH_TYPE_NAME.Should().Be(NitroxClient.GameLogic.VehicleUpgrades.CoopItems.SCOUT_DRONE.ToString(System.Globalization.CultureInfo.InvariantCulture), "the server knows the item as its number: the game's enum has no name for it");
-    }
 
     [TestMethod]
     public void TheThrustSettlesAtTheSpeedOfTheSeamothTimesTheFactor()
@@ -117,74 +111,78 @@ public class ScoutDroneRulesTest
     }
 
     [TestMethod]
-    public void TheBatteryIsUsedOnlyWhileTheDroneMovesFastEnough()
+    public void AFlightLastsItsLifetimeAndNeverLessThanASecond()
     {
-        ScoutDroneRules.Drain(1.9f, 1f).Should().Be(0f);
-        ScoutDroneRules.Drain(2f, 1f).Should().Be(0f, "at the threshold exactly");
-        ScoutDroneRules.Drain(20f, 1f).Should().BeApproximately(0.06666f, 0.00001f, "the game's rate, whatever the speed");
-        ScoutDroneRules.Drain(20f, 0.5f).Should().BeApproximately(0.03333f, 0.00001f);
-        ScoutDroneRules.Drain(20f, -1f).Should().Be(0f);
-        ScoutDroneRules.Drain(float.NaN, 1f).Should().Be(0f);
-        (ScoutDroneRules.BATTERY_CAPACITY / ScoutDroneRules.DRAIN_PER_SECOND / 60f).Should().BeApproximately(25f, 0.1f, "about 25 minutes of flight on a full battery");
+        ScoutDroneRules.LifetimeMilliseconds(90f, 90f).Should().Be(90000L);
+        ScoutDroneRules.LifetimeMilliseconds(0.2f, 90f).Should().Be(1000L, "a flight of less than a second is a second");
+        ScoutDroneRules.LifetimeMilliseconds(float.NaN, 90f).Should().Be(90000L, "a lifetime that is no number is the default");
+        ScoutDroneRules.LifetimeMilliseconds(-5f, 60f).Should().Be(60000L);
     }
 
     [TestMethod]
-    [DataRow(true, false, true, true)]
-    [DataRow(true, true, true, false)]
-    [DataRow(true, false, false, false)]
-    [DataRow(false, false, true, false)]
-    public void ACreatureBitesADroneThatIsOutAndAliveWithAMouthThatBitesVehicles(bool attackBitesVehicles, bool docked, bool alive, bool expected)
+    public void TheCooldownIsNoneForZeroOrNonsense()
     {
-        ScoutDroneRules.CanBeBitten(attackBitesVehicles, docked, alive).Should().Be(expected);
+        ScoutDroneRules.CooldownMilliseconds(60f).Should().Be(60000L);
+        ScoutDroneRules.CooldownMilliseconds(0f).Should().Be(0L);
+        ScoutDroneRules.CooldownMilliseconds(-1f).Should().Be(0L);
+        ScoutDroneRules.CooldownMilliseconds(float.NaN).Should().Be(0L);
+        ScoutDroneRules.CooldownMilliseconds(float.PositiveInfinity).Should().Be(0L);
     }
 
     [TestMethod]
-    public void CreaturesHuntTheDroneOnlyWhileItIsOutOfItsDock()
+    public void TheSecondsLeftNeverGoBelowZero()
     {
-        ScoutDroneRules.IsHunted(false).Should().BeTrue();
-        ScoutDroneRules.IsHunted(true).Should().BeFalse();
+        ScoutDroneRules.SecondsLeft(10000L, 4000L).Should().BeApproximately(6f, 0.0001f);
+        ScoutDroneRules.SecondsLeft(10000L, 10000L).Should().Be(0f);
+        ScoutDroneRules.SecondsLeft(10000L, 12000L).Should().Be(0f);
     }
 
     [TestMethod]
-    public void TheServerLetsAZapPassAtEightyPercentOfTheCooldown()
+    public void TheServerEndsAFlightOnlyPastItsTimeAndTheGrace()
     {
-        ScoutDroneRules.ZapServerIntervalMilliseconds(12f).Should().Be(9600L);
-        ScoutDroneRules.ZapServerIntervalMilliseconds(2f).Should().Be(1600L);
-        ScoutDroneRules.ZapServerIntervalMilliseconds(0f).Should().Be(0L);
-        ScoutDroneRules.ZapServerIntervalMilliseconds(-5f).Should().Be(0L);
-        ScoutDroneRules.ZapServerIntervalMilliseconds(float.NaN).Should().Be(0L);
+        long end = 100000L;
+        ScoutDroneRules.IsOverdue(end, end).Should().BeFalse("the pilot's own client ends it on time");
+        ScoutDroneRules.IsOverdue(end, end + ScoutDroneRules.SERVER_GRACE_MILLISECONDS).Should().BeFalse();
+        ScoutDroneRules.IsOverdue(end, end + ScoutDroneRules.SERVER_GRACE_MILLISECONDS + 1).Should().BeTrue();
+        ScoutDroneRules.IsOverdue(end, end - 50000L).Should().BeFalse();
     }
 
     [TestMethod]
-    public void AZapIsAcceptedOnlyNearTheDrone()
+    public void TheCountdownRoundsUpAndShowsZeroOnlyWhenTheTimeIsUp()
     {
-        ScoutDroneRules.IsNearDrone(0f, 0f, 0f).Should().BeTrue();
-        ScoutDroneRules.IsNearDrone(ScoutDroneRules.ZAP_POSITION_TOLERANCE, 0f, 0f).Should().BeTrue("exactly at the tolerance");
-        ScoutDroneRules.IsNearDrone(ScoutDroneRules.ZAP_POSITION_TOLERANCE + 1f, 0f, 0f).Should().BeFalse();
-        ScoutDroneRules.IsNearDrone(50f, 50f, 50f).Should().BeFalse("86 m");
-        ScoutDroneRules.IsNearDrone(float.NaN, 0f, 0f).Should().BeFalse();
-        ScoutDroneRules.IsNearDrone(0f, float.PositiveInfinity, 0f).Should().BeFalse();
+        ScoutDroneRules.CountdownSeconds(89.2f).Should().Be(90);
+        ScoutDroneRules.CountdownSeconds(0.1f).Should().Be(1);
+        ScoutDroneRules.CountdownSeconds(0f).Should().Be(0);
+        ScoutDroneRules.CountdownSeconds(-3f).Should().Be(0);
+        ScoutDroneRules.CountdownSeconds(float.NaN).Should().Be(0);
     }
 
     [TestMethod]
-    public void AZapNeedsTheEnergyUnlessTheGameModeNeedsNoPower()
+    public void TheLaunchCostReadsAsAShareOfAFullCyclops()
     {
-        ScoutDroneRules.HasZapEnergy(15f, 15f, true).Should().BeTrue();
-        ScoutDroneRules.HasZapEnergy(14.9f, 15f, true).Should().BeFalse();
-        ScoutDroneRules.HasZapEnergy(0f, 15f, false).Should().BeTrue("creative mode");
-        ScoutDroneRules.HasZapEnergy(float.NaN, 15f, true).Should().BeFalse();
+        ScoutDroneRules.LaunchPercent(50f, 1200f).Should().Be(4, "6 power cells hold 1200: 4.2 %");
+        ScoutDroneRules.LaunchPercent(54f, 1200f).Should().Be(5, "4.5 % rounds up");
+        ScoutDroneRules.LaunchPercent(50f, 6000f).Should().Be(1, "6 ion cells: below 1 % still reads 1 %");
+        ScoutDroneRules.LaunchPercent(0f, 1200f).Should().Be(0);
+        ScoutDroneRules.LaunchPercent(50f, 0f).Should().Be(-1);
+        ScoutDroneRules.LaunchPercent(float.NaN, 1200f).Should().Be(0);
     }
 
     [TestMethod]
-    public void TheDockRechargesAtAFixedRateAndNeverPastFull()
+    public void ALaunchNeedsTheWholeCostInTheCellsUnlessPowerIsFree()
     {
-        ScoutDroneRules.Recharge(0f, 100f, 1f).Should().Be(4f);
-        ScoutDroneRules.Recharge(0f, 100f, 0.02f).Should().BeApproximately(0.08f, 0.0001f);
-        ScoutDroneRules.Recharge(98f, 100f, 1f).Should().Be(2f, "only what is missing");
-        ScoutDroneRules.Recharge(100f, 100f, 1f).Should().Be(0f);
-        ScoutDroneRules.Recharge(120f, 100f, 1f).Should().Be(0f);
-        ScoutDroneRules.Recharge(0f, 100f, -1f).Should().Be(0f);
-        ScoutDroneRules.Recharge(float.NaN, 100f, 1f).Should().Be(0f);
-        (ScoutDroneRules.BATTERY_CAPACITY / ScoutDroneRules.RECHARGE_PER_SECOND).Should().Be(25f, "a flat battery is full in 25 seconds");
+        ScoutDroneRules.CanPayLaunch(50f, 49.9f, true).Should().BeFalse();
+        ScoutDroneRules.CanPayLaunch(50f, 50f, true).Should().BeTrue();
+        ScoutDroneRules.CanPayLaunch(50f, 0f, false).Should().BeTrue("creative mode");
+        ScoutDroneRules.CanPayLaunch(0f, 0f, true).Should().BeTrue();
+        ScoutDroneRules.CanPayLaunch(50f, float.NaN, true).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void TheWaitsAreInTheRightOrder()
+    {
+        (ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS / 1000f).Should().BeLessThan(ScoutDroneRules.REQUEST_TIMEOUT_SECONDS, "the server gives a payment up before the client gives its request up, so the client hears why");
+        ScoutDroneRules.POSE_INTERVAL_SECONDS.Should().BeLessThan(ScoutDroneRules.POSE_RESEND_SECONDS);
+        ScoutDroneRules.WARNING_SECONDS.Should().BeLessThan(VehicleUpgradeSettingsRules.MIN_DRONE_LIFETIME_SECONDS, "the warning comes after the drone was launched, even with the shortest lifetime");
     }
 }

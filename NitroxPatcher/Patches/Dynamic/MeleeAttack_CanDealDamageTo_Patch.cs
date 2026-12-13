@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Nitrox.Model.DataStructures;
-using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.PlayerLogic;
 using NitroxClient.MonoBehaviours.Cyclops;
@@ -59,11 +58,10 @@ public sealed partial class MeleeAttack_CanDealDamageTo_Patch : NitroxPatch, IDy
     /// </summary>
     public static bool Prefix(MeleeAttack __instance, GameObject target, ref bool __result)
     {
-        if (target && target.TryGetComponent(out ScoutDrone drone))
+        if (target && target.GetComponent<ScoutDrone>())
         {
-            // The game's list of what a mouth can bite (a player, a creature, a vehicle, a Cyclops) has no camera drone, so a creature chased the scout drone and never bit it: it counts as a vehicle here (the
-            // creatures that can bite vehicles), as long as it is out of its dock and alive. Who applies the damage is decided where it lands (LiveMixin_TakeDamage_Patch: the drone's operator).
-            __result = ScoutDroneRules.CanBeBitten(__instance.canBiteVehicle, drone.IsDocked, drone.Camera && drone.Camera.liveMixin && drone.Camera.liveMixin.IsAlive());
+            // The Scout Drone takes no damage (it is a local copy on every client, which expires): nothing bites it
+            __result = false;
             return false;
         }
         if (!target || !target.TryGetComponent(out RemotePlayerIdentifier remotePlayerIdentifier))

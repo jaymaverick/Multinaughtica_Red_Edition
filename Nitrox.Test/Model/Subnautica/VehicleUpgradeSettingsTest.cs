@@ -53,10 +53,9 @@ public class VehicleUpgradeSettingsTest
         options.DroneSpeedFactor.Should().Be(DEFAULT_DRONE_SPEED_FACTOR).And.Be(settings.DroneSpeedFactor);
         options.DroneRange.Should().Be(DEFAULT_DRONE_RANGE).And.Be(settings.DroneRange);
         options.DroneStaticStart.Should().Be(DEFAULT_DRONE_STATIC_START).And.Be(settings.DroneStaticStart);
-        options.DroneHealth.Should().Be(DEFAULT_DRONE_HEALTH).And.Be(settings.DroneHealth);
-        options.ZapEnergy.Should().Be(DEFAULT_ZAP_ENERGY).And.Be(settings.ZapEnergy);
-        options.ZapCooldownSeconds.Should().Be(DEFAULT_ZAP_COOLDOWN_SECONDS).And.Be(settings.ZapCooldownSeconds);
-        options.ZapRadius.Should().Be(DEFAULT_ZAP_RADIUS).And.Be(settings.ZapRadius);
+        options.DroneLaunchEnergy.Should().Be(DEFAULT_DRONE_LAUNCH_ENERGY).And.Be(settings.DroneLaunchEnergy);
+        options.DroneLifetimeSeconds.Should().Be(DEFAULT_DRONE_LIFETIME_SECONDS).And.Be(settings.DroneLifetimeSeconds);
+        options.DroneCooldownSeconds.Should().Be(DEFAULT_DRONE_COOLDOWN_SECONDS).And.Be(settings.DroneCooldownSeconds);
         options.ExtraModuleSlots.Should().Be(ExtraModuleSlotRules.DEFAULT_EXTRA).And.Be(settings.ExtraModuleSlots);
     }
 
@@ -94,14 +93,13 @@ public class VehicleUpgradeSettingsTest
         DEFAULT_SHIELD_SAVING.Should().Be(0.4f);
         DEFAULT_VENT_COOLDOWN_SECONDS.Should().Be(30f);
         DEFAULT_SILENT_RUNNING_BONUS.Should().Be(0.5f);
-        // feature group 3, station 4: twice the Seamoth, a kilometre of signal with static from half of it, 100 health, a zap that costs 15 of 100 every 12 s over 20 m
+        // feature group 3, station 4: twice the Seamoth, a kilometre of signal with static from half of it, a launch of 50 Cyclops energy that flies 90 s, and a minute until the next
         DEFAULT_DRONE_SPEED_FACTOR.Should().Be(2f);
         DEFAULT_DRONE_RANGE.Should().Be(1000f);
         DEFAULT_DRONE_STATIC_START.Should().Be(0.5f);
-        DEFAULT_DRONE_HEALTH.Should().Be(100f);
-        DEFAULT_ZAP_ENERGY.Should().Be(15f);
-        DEFAULT_ZAP_COOLDOWN_SECONDS.Should().Be(12f);
-        DEFAULT_ZAP_RADIUS.Should().Be(20f);
+        DEFAULT_DRONE_LAUNCH_ENERGY.Should().Be(50f);
+        DEFAULT_DRONE_LIFETIME_SECONDS.Should().Be(90f);
+        DEFAULT_DRONE_COOLDOWN_SECONDS.Should().Be(60f);
         MIN_GUNNER_RANGE.Should().BeLessThan(37.5f, "a host can shorten the shots below the rifle's reach");
     }
 
@@ -220,10 +218,9 @@ public class VehicleUpgradeSettingsTest
             DroneSpeedFactor = 9f,
             DroneRange = 1f,
             DroneStaticStart = 5f,
-            DroneHealth = 0f,
-            ZapEnergy = -5f,
-            ZapCooldownSeconds = 9999f,
-            ZapRadius = 1000f,
+            DroneLaunchEnergy = -1f,
+            DroneLifetimeSeconds = -5f,
+            DroneCooldownSeconds = 9999f,
         };
         SessionSettings told = new();
         List<string> messages = [];
@@ -258,10 +255,9 @@ public class VehicleUpgradeSettingsTest
         told.DroneSpeedFactor.Should().Be(MAX_DRONE_SPEED_FACTOR);
         told.DroneRange.Should().Be(MIN_DRONE_RANGE);
         told.DroneStaticStart.Should().Be(MAX_DRONE_STATIC_START);
-        told.DroneHealth.Should().Be(MIN_DRONE_HEALTH);
-        told.ZapEnergy.Should().Be(MIN_ZAP_ENERGY);
-        told.ZapCooldownSeconds.Should().Be(MAX_ZAP_COOLDOWN_SECONDS);
-        told.ZapRadius.Should().Be(MAX_ZAP_RADIUS);
+        told.DroneLaunchEnergy.Should().Be(MIN_DRONE_LAUNCH_ENERGY);
+        told.DroneLifetimeSeconds.Should().Be(MIN_DRONE_LIFETIME_SECONDS);
+        told.DroneCooldownSeconds.Should().Be(MAX_DRONE_COOLDOWN_SECONDS);
         messages.Should().HaveCount(32);
         messages.Should().Contain(message => message.Contains("ExtraDepthPerModule")).And.Contain(message => message.Contains("SolarChargeCyclops"));
     }
@@ -332,10 +328,9 @@ public class VehicleUpgradeSettingsTest
             DroneSpeedFactor = 1.5f,
             DroneRange = 750f,
             DroneStaticStart = 0.4f,
-            DroneHealth = 150f,
-            ZapEnergy = 25f,
-            ZapCooldownSeconds = 8f,
-            ZapRadius = 30f,
+            DroneLaunchEnergy = 150f,
+            DroneLifetimeSeconds = 25f,
+            DroneCooldownSeconds = 8f,
             ExtraModuleSlots = 1,
             CraftFromLockers = false
         });
@@ -372,10 +367,9 @@ public class VehicleUpgradeSettingsTest
         received.DroneSpeedFactor.Should().Be(1.5f);
         received.DroneRange.Should().Be(750f);
         received.DroneStaticStart.Should().Be(0.4f);
-        received.DroneHealth.Should().Be(150f);
-        received.ZapEnergy.Should().Be(25f);
-        received.ZapCooldownSeconds.Should().Be(8f);
-        received.ZapRadius.Should().Be(30f);
+        received.DroneLaunchEnergy.Should().Be(150f);
+        received.DroneLifetimeSeconds.Should().Be(25f);
+        received.DroneCooldownSeconds.Should().Be(8f);
         received.ExtraModuleSlots.Should().Be(1);
         received.CraftFromLockers.Should().BeFalse();
     }
@@ -480,7 +474,7 @@ public class VehicleUpgradeSettingsTest
                 PowerShareRange = float.NaN, PowerShareRate = 1000f, EmergencyPowerThreshold = -1f, EmergencyPowerReserve = float.PositiveInfinity, EmergencyPowerRate = float.NegativeInfinity, TowSpeedFactor = 7f, TowMaxDistance = float.NaN,
                 TerrainSonarRange = float.NegativeInfinity, ClearanceWarningDistance = 9000f, GunnerShotEnergy = float.NaN, GunnerCooldownSeconds = 1000f, GunnerRange = -3f,
                 EngineerSpeedBonus = float.NaN, OverdriveSeconds = 1000f, OverdriveCooldownSeconds = float.PositiveInfinity, ShieldSaving = -1f, VentCooldownSeconds = 0f, SilentRunningBonus = 7f,
-                DroneSpeedFactor = float.NaN, DroneRange = float.PositiveInfinity, DroneStaticStart = -1f, DroneHealth = 9999f, ZapEnergy = float.NaN, ZapCooldownSeconds = 0f, ZapRadius = -4f
+                DroneSpeedFactor = float.NaN, DroneRange = float.PositiveInfinity, DroneStaticStart = -1f, DroneLaunchEnergy = 9999f, DroneLifetimeSeconds = float.NaN, DroneCooldownSeconds = -2f
             };
 
             VehicleUpgradeSettings.Apply(hostile);
@@ -510,10 +504,9 @@ public class VehicleUpgradeSettingsTest
             VehicleUpgradeSettings.DroneSpeedFactor.Should().Be(DEFAULT_DRONE_SPEED_FACTOR);
             VehicleUpgradeSettings.DroneRange.Should().Be(DEFAULT_DRONE_RANGE);
             VehicleUpgradeSettings.DroneStaticStart.Should().Be(MIN_DRONE_STATIC_START);
-            VehicleUpgradeSettings.DroneHealth.Should().Be(MAX_DRONE_HEALTH);
-            VehicleUpgradeSettings.ZapEnergy.Should().Be(DEFAULT_ZAP_ENERGY);
-            VehicleUpgradeSettings.ZapCooldownSeconds.Should().Be(MIN_ZAP_COOLDOWN_SECONDS);
-            VehicleUpgradeSettings.ZapRadius.Should().Be(MIN_ZAP_RADIUS);
+            VehicleUpgradeSettings.DroneLaunchEnergy.Should().Be(MAX_DRONE_LAUNCH_ENERGY);
+            VehicleUpgradeSettings.DroneLifetimeSeconds.Should().Be(DEFAULT_DRONE_LIFETIME_SECONDS);
+            VehicleUpgradeSettings.DroneCooldownSeconds.Should().Be(MIN_DRONE_COOLDOWN_SECONDS);
         }
         finally
         {

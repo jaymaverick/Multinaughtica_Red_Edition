@@ -18,10 +18,9 @@ namespace NitroxClient.MonoBehaviours;
 /// <summary>
 ///     Debug commands of the live check of feature group 3, station 4, the Cyclops Drone Bay and the Scout Drone (docs/coop/VEHICLE_UPGRADES.md, scout_drone_design.md). Each logs <c>[SyncHarness] vudrone: key=value</c>
 ///     lines. A chat command cannot be typed into the client whose console is open, so the script types everything into Alice's chat as <c>/console Bob vudrone ...</c> (the server's <c>/console</c> passes the command
-///     and only TWO words after it). <c>vudrone [state|give|load|fly|exit|nudge dx,dy,dz|ray|track seconds|charge v|hurt v]</c>: <c>state</c> one line with the bay and the drone as this client sees them; <c>give</c> puts
-///     a Scout Drone into the inventory; <c>load</c> and <c>fly</c> as the hand does at the console (<c>load</c> is the console with an empty bay, <c>fly</c> with a drone in the dock); <c>exit</c> gives the control up;
-///     <c>nudge</c> moves the console and the dock in the hull's frame; <c>ray</c> casts rays outward and upward from the dock's place and logs where the hull's skin is (hull-local), to fit the dock to it;
-///     <c>track</c> logs the drone's speed, its distance, the static and the black fade, the battery and the health twice a second; <c>charge</c> sets the battery, <c>hurt</c> takes health off the drone.
+///     and only TWO words after it). <c>vudrone [state|launch|exit|nudge dx,dy,dz|ray|track seconds|mark|aim|place]</c>: <c>state</c> one line with the bay and the drone as this client sees them; <c>launch</c> as the launch
+///     bubble does; <c>exit</c> ends the drone; <c>nudge</c> moves the launch point in the hull's frame; <c>ray</c> casts rays outward and upward from the launch point and logs where the hull's skin is (hull-local);
+///     <c>track</c> logs the drone's speed, its distance, the static and the black fade and its time twice a second.
 /// </summary>
 public partial class HarnessConsoleCommands
 {
@@ -55,12 +54,6 @@ public partial class HarnessConsoleCommands
     private void LiveCommand_vudrone(NotificationCenter.Notification n)
     {
         string what = LiveArgString(n, 0, "state");
-        if (what == "give")
-        {
-            CraftData.AddToInventory(DroneStation.DroneTech);
-            Log.Info($"{VU}vudrone: give tech={DroneStation.DroneTech} count={(Inventory.main != null ? Inventory.main.container.GetCount(DroneStation.DroneTech) : -1)}");
-            return;
-        }
         DroneBay bay = DroneBayOfPlayer();
         if (!bay)
         {
@@ -69,11 +62,9 @@ public partial class HarnessConsoleCommands
         }
         switch (what)
         {
-            case "load":
-                bay.UseConsole();
-                break;
+            case "launch":
             case "fly":
-                bay.Enter();
+                bay.UseConsole();
                 break;
             case "exit":
                 bay.Exit(true);
@@ -99,16 +90,6 @@ public partial class HarnessConsoleCommands
                     Log.Warn($"{VU}vudrone: track is already running");
                 }
                 return;
-            case "charge":
-                if (bay.Drone && bay.Drone.Camera && bay.Drone.Camera.energyMixin)
-                {
-                    EnergyMixin energy = bay.Drone.Camera.energyMixin;
-                    float wanted = Mathf.Clamp(LiveArgFloat(n, 1, 100f), 0f, energy.capacity);
-                    // ConsumeEnergy does nothing in creative mode (the probe runs in it): the battery is moved by the difference
-                    energy.ModifyCharge(wanted - energy.charge);
-                    Log.Info($"{VU}vudrone: charge now={VuNum(energy.charge)}/{VuNum(energy.capacity)}");
-                }
-                return;
             case "mark":
                 {
                     // the mark key (vudrone mark) and its second key (vudrone mark other), as the operator would press them; "mark creature" and "mark ground" turn the drone to the nearest creature or to the ground in
@@ -132,12 +113,6 @@ public partial class HarnessConsoleCommands
                     Log.Info($"{VU}vudrone: rawmark kind={kind} placed={(placed != null ? "yes" : "no")}");
                 }
                 return;
-            case "zap":
-                {
-                    bool sent = DroneZap.TryRequest(bay, out string zapMessage);
-                    Log.Info($"{VU}vudrone: zap sent={sent} message={(zapMessage ?? "none").Replace(' ', '_')}");
-                }
-                return;
             case "aim":
                 {
                     // the drone turns to the nearest creature (vudrone aim creature) or to the ground (vudrone aim ground), so that the mark key has something to meet
@@ -153,33 +128,26 @@ public partial class HarnessConsoleCommands
             case "place":
             case "placein":
                 {
-                    // the drone goes to dx,dy,dz from the middle of its dock (world axes), at rest: for the leash and the range, which a probe cannot fly to
+                    // the drone goes to dx,dy,dz from the launch point (world axes), at rest: for the leash and the range, which a probe cannot fly to
                     string[] parts = LiveArgString(n, 1, "0,0,0").Split(',');
                     float Part(int i) => parts.Length > i && float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : 0f;
-                    if (bay.Drone && bay.Drone.Camera && bay.Drone.Camera.rigidBody && !bay.IsDocked)
+                    if (bay.Drone && bay.Drone.Camera && bay.Drone.Camera.rigidBody && bay.Drone.LocalOperator)
                     {
                         MapRoomCamera placedCamera = bay.Drone.Camera;
                         Vector3 offset = new(Part(0), Part(1), Part(2));
-                        placedCamera.transform.position = bay.DockPosition + offset;
+                        placedCamera.transform.position = bay.LaunchPosition + offset;
                         placedCamera.rigidBody.velocity = Vector3.zero;
-                        // facing outward (vudrone place) or back at the dock (vudrone placein): so that W flies away from it or toward it
+                        // facing outward (vudrone place) or back at the launch point (vudrone placein): so that W flies away from it or toward it
                         if (offset.sqrMagnitude > 1f)
                         {
                             placedCamera.transform.rotation = Quaternion.LookRotation(what == "placein" ? -offset : offset);
                         }
-                        Log.Info($"{VU}vudrone: place done distance={VuNum(Vector3.Distance(placedCamera.transform.position, bay.DockPosition))}");
+                        Log.Info($"{VU}vudrone: place done distance={VuNum(Vector3.Distance(placedCamera.transform.position, bay.LaunchPosition))}");
                     }
                     else
                     {
-                        Log.Info($"{VU}vudrone: place refused (no drone, or it sits in its dock)");
+                        Log.Info($"{VU}vudrone: place refused (this client flies no drone)");
                     }
-                }
-                return;
-            case "hurt":
-                if (bay.Drone && bay.Drone.Camera && bay.Drone.Camera.liveMixin)
-                {
-                    bay.Drone.Camera.liveMixin.TakeDamage(LiveArgFloat(n, 1, 10f), bay.Drone.transform.position, DamageType.Normal);
-                    Log.Info($"{VU}vudrone: health now={VuNum(bay.Drone.Camera.liveMixin.health)}/{VuNum(bay.Drone.Camera.liveMixin.maxHealth)}");
                 }
                 return;
         }
@@ -228,16 +196,16 @@ public partial class HarnessConsoleCommands
         ScoutDrone drone = bay.Drone;
         MapRoomCamera camera = drone ? drone.Camera : null;
         StringBuilder line = new();
-        line.Append($"{VU}vudrone: bay={(bay ? "yes" : "no")} available={DroneStation.IsAvailable(bay.SubRoot)} dock={(bay.Dock ? "yes" : "no")} docked={bay.IsDocked} operating={bay.IsOperating} drone={(drone ? "yes" : "none")}");
+        line.Append($"{VU}vudrone: bay={(bay ? "yes" : "no")} available={DroneStation.IsAvailable(bay.SubRoot)} operating={bay.IsOperating} drone={(drone ? "yes" : "none")}");
         if (camera)
         {
             EnergyMixin energy = camera.energyMixin;
-            float distance = Vector3.Distance(camera.transform.position, bay.DockPosition);
+            float distance = Vector3.Distance(camera.transform.position, bay.LaunchPosition);
             line.Append($" battery={VuNum(energy ? energy.charge : -1f)}/{VuNum(energy ? energy.capacity : -1f)} health={VuNum(camera.liveMixin ? camera.liveMixin.health : -1f)}/{VuNum(camera.liveMixin ? camera.liveMixin.maxHealth : -1f)}");
             line.Append($" distance={VuNum(distance)} speed={VuNum(camera.rigidBody ? camera.rigidBody.velocity.magnitude : -1f)} drag={VuNum(camera.rigidBody ? camera.rigidBody.drag : -1f)} kinematic={(camera.rigidBody ? camera.rigidBody.isKinematic : false)}");
             line.Append($" canControl={camera.CanBeControlled(null)} local={drone.LocalOperator} parent={(camera.transform.parent ? camera.transform.parent.name : "none")}");
         }
-        line.Append($" items={(Inventory.main != null ? Inventory.main.container.GetCount(DroneStation.DroneTech) : -1)} range={VuNum(VehicleUpgradeSettings.DroneRange)} speedFactor={VuNum(VehicleUpgradeSettings.DroneSpeedFactor)}");
+        line.Append($" range={VuNum(VehicleUpgradeSettings.DroneRange)} speedFactor={VuNum(VehicleUpgradeSettings.DroneSpeedFactor)}");
         if (camera)
         {
             Vector3 at = camera.transform.position;
@@ -263,24 +231,18 @@ public partial class HarnessConsoleCommands
             markItems.Add($"{mark.Label.Replace(' ', '_')}/{mark.Kind}/{(hud ? "hud" : "nohud")}/{mark.OwnerName}");
         }
         line.Append($" droneMarks={droneMarks} droneHud={droneHud} markList=[{string.Join(",", markItems)}]");
-        // What the server says about the bay and the seat, and who holds what on this client (the live check compares the clients)
+        // What the server says about the drone (who flies it, its time, the cooldown) (the live check compares the clients)
         NitroxId cyclopsId = bay.CyclopsId;
-        string serverBay = "none";
-        if (DroneBayState.TryGetLatest(cyclopsId, out CyclopsDroneState bayState))
-        {
-            serverBay = bayState.DroneId.HasValue ? (bayState.Docked ? "docked" : "out") : "empty";
-        }
         string seatName = DroneSeats.TryGetOperator(cyclopsId, out DroneSeats.Seat seat) ? seat.Name : "none";
-        bool lockedDrone = drone && drone.TryGetNitroxId(out NitroxId droneId) && NitroxServiceLocator.LocateService<SimulationOwnership>().HasAnyLockType(droneId);
-        line.Append($" serverBay={serverBay} seat={seatName} droneLock={lockedDrone} droneLockType={(drone ? VuLock(drone) : "none")} recharger={bay.IsRechargeAuthority} t={VuSyncedTime()}");
+        line.Append($" pilot={seatName} left={VuNum(DroneSeats.SecondsLeft(cyclopsId))} cooldown={VuNum(DroneSeats.CooldownLeft(cyclopsId))} lights={(drone ? drone.LightsOn : false)} t={VuSyncedTime()}");
         return line.ToString();
     }
 
-    /// <summary>Rays from the dock's place: outward (port, +x of the hull), up, and down, with the hit point in the hull's frame, to find the skin of the hull.</summary>
+    /// <summary>Rays from the launch point's row: outward (port, +x of the hull), up, and down, with the hit point in the hull's frame, to find the skin of the hull.</summary>
     private void LogRays(DroneBay bay)
     {
         Transform hull = bay.SubRoot.transform;
-        (float x, float y, float z) = DroneLayout.DockCenter;
+        (float x, float y, float z) = DroneLayout.LaunchPoint;
         Vector3 inside = hull.TransformPoint(new Vector3(1.0f, y, z));
         foreach ((string name, Vector3 local) in new[] { ("port", Vector3.right), ("up", Vector3.up), ("down", Vector3.down), ("port-up", new Vector3(1f, 1f, 0f).normalized), ("port-down", new Vector3(1f, -1f, 0f).normalized) })
         {
@@ -308,9 +270,9 @@ public partial class HarnessConsoleCommands
                 MapRoomCamera camera = bay.Drone ? bay.Drone.Camera : null;
                 if (camera)
                 {
-                    float distance = Vector3.Distance(camera.transform.position, bay.DockPosition);
+                    float distance = Vector3.Distance(camera.transform.position, bay.LaunchPosition);
                     float range = VehicleUpgradeSettings.DroneRange;
-                    Log.Info($"{VU}vudrone: track speed={VuNum(camera.rigidBody ? camera.rigidBody.velocity.magnitude : -1f)} distance={VuNum(distance)} noise={VuNum(ScoutDroneRules.Noise(distance, range, VehicleUpgradeSettings.DroneStaticStart))} fader={VuNum(ScoutDroneRules.Fader(distance, range))} battery={VuNum(camera.energyMixin ? camera.energyMixin.charge : -1f)} health={VuNum(camera.liveMixin ? camera.liveMixin.health : -1f)} docked={bay.IsDocked} t={VuSyncedTime()}");
+                    Log.Info($"{VU}vudrone: track speed={VuNum(camera.rigidBody ? camera.rigidBody.velocity.magnitude : -1f)} distance={VuNum(distance)} noise={VuNum(ScoutDroneRules.Noise(distance, range, VehicleUpgradeSettings.DroneStaticStart))} fader={VuNum(ScoutDroneRules.Fader(distance, range))} left={VuNum(DroneSeats.SecondsLeft(bay.CyclopsId))} t={VuSyncedTime()}");
                 }
                 yield return new WaitForSeconds(0.5f);
             }

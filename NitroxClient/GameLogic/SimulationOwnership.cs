@@ -221,12 +221,6 @@ namespace NitroxClient.GameLogic
             {
                 return true;
             }
-            // The scout drone is flown like a vehicle: its operator's client sends its position 30 times a second (it is not a Vehicle, but it moves at the speed of one)
-            if (gameObject.GetComponent<NitroxClient.MonoBehaviours.Cyclops.ScoutDrone>())
-            {
-                return true;
-            }
-
             return false;
         }
 

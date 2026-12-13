@@ -175,25 +175,20 @@ public static class VehicleUpgradeSettingsRules
     public const float MIN_DRONE_STATIC_START = 0.1f;
     public const float MAX_DRONE_STATIC_START = 0.95f;
 
-    /// <summary>Health of a scout drone.</summary>
-    public const float DEFAULT_DRONE_HEALTH = 100f;
-    public const float MIN_DRONE_HEALTH = 20f;
-    public const float MAX_DRONE_HEALTH = 400f;
+    /// <summary>Cyclops energy that one launch of a scout drone takes.</summary>
+    public const float DEFAULT_DRONE_LAUNCH_ENERGY = 50f;
+    public const float MIN_DRONE_LAUNCH_ENERGY = 0f;
+    public const float MAX_DRONE_LAUNCH_ENERGY = 500f;
 
-    /// <summary>Energy of the drone's battery that one zap takes.</summary>
-    public const float DEFAULT_ZAP_ENERGY = 15f;
-    public const float MIN_ZAP_ENERGY = 0f;
-    public const float MAX_ZAP_ENERGY = 100f;
+    /// <summary>Seconds that a scout drone flies before it self-destructs.</summary>
+    public const float DEFAULT_DRONE_LIFETIME_SECONDS = 90f;
+    public const float MIN_DRONE_LIFETIME_SECONDS = 15f;
+    public const float MAX_DRONE_LIFETIME_SECONDS = 600f;
 
-    /// <summary>Seconds between two zaps.</summary>
-    public const float DEFAULT_ZAP_COOLDOWN_SECONDS = 12f;
-    public const float MIN_ZAP_COOLDOWN_SECONDS = 2f;
-    public const float MAX_ZAP_COOLDOWN_SECONDS = 120f;
-
-    /// <summary>Metres around the drone that a zap reaches.</summary>
-    public const float DEFAULT_ZAP_RADIUS = 20f;
-    public const float MIN_ZAP_RADIUS = 5f;
-    public const float MAX_ZAP_RADIUS = 60f;
+    /// <summary>Seconds after a scout drone ends before the same Cyclops can launch the next one.</summary>
+    public const float DEFAULT_DRONE_COOLDOWN_SECONDS = 60f;
+    public const float MIN_DRONE_COOLDOWN_SECONDS = 0f;
+    public const float MAX_DRONE_COOLDOWN_SECONDS = 600f;
 
     /// <summary>
     /// The settings a joining player is told for the vehicle upgrades: the server's options, with every number that is outside its limits clamped (a value that is not a number becomes the default).
@@ -231,10 +226,9 @@ public static class VehicleUpgradeSettingsRules
         target.DroneSpeedFactor = Clamp(nameof(options.DroneSpeedFactor), options.DroneSpeedFactor, MIN_DRONE_SPEED_FACTOR, MAX_DRONE_SPEED_FACTOR, DEFAULT_DRONE_SPEED_FACTOR, messages);
         target.DroneRange = Clamp(nameof(options.DroneRange), options.DroneRange, MIN_DRONE_RANGE, MAX_DRONE_RANGE, DEFAULT_DRONE_RANGE, messages);
         target.DroneStaticStart = Clamp(nameof(options.DroneStaticStart), options.DroneStaticStart, MIN_DRONE_STATIC_START, MAX_DRONE_STATIC_START, DEFAULT_DRONE_STATIC_START, messages);
-        target.DroneHealth = Clamp(nameof(options.DroneHealth), options.DroneHealth, MIN_DRONE_HEALTH, MAX_DRONE_HEALTH, DEFAULT_DRONE_HEALTH, messages);
-        target.ZapEnergy = Clamp(nameof(options.ZapEnergy), options.ZapEnergy, MIN_ZAP_ENERGY, MAX_ZAP_ENERGY, DEFAULT_ZAP_ENERGY, messages);
-        target.ZapCooldownSeconds = Clamp(nameof(options.ZapCooldownSeconds), options.ZapCooldownSeconds, MIN_ZAP_COOLDOWN_SECONDS, MAX_ZAP_COOLDOWN_SECONDS, DEFAULT_ZAP_COOLDOWN_SECONDS, messages);
-        target.ZapRadius = Clamp(nameof(options.ZapRadius), options.ZapRadius, MIN_ZAP_RADIUS, MAX_ZAP_RADIUS, DEFAULT_ZAP_RADIUS, messages);
+        target.DroneLaunchEnergy = Clamp(nameof(options.DroneLaunchEnergy), options.DroneLaunchEnergy, MIN_DRONE_LAUNCH_ENERGY, MAX_DRONE_LAUNCH_ENERGY, DEFAULT_DRONE_LAUNCH_ENERGY, messages);
+        target.DroneLifetimeSeconds = Clamp(nameof(options.DroneLifetimeSeconds), options.DroneLifetimeSeconds, MIN_DRONE_LIFETIME_SECONDS, MAX_DRONE_LIFETIME_SECONDS, DEFAULT_DRONE_LIFETIME_SECONDS, messages);
+        target.DroneCooldownSeconds = Clamp(nameof(options.DroneCooldownSeconds), options.DroneCooldownSeconds, MIN_DRONE_COOLDOWN_SECONDS, MAX_DRONE_COOLDOWN_SECONDS, DEFAULT_DRONE_COOLDOWN_SECONDS, messages);
         target.ExtraModuleSlots = ClampWhole(nameof(options.ExtraModuleSlots), options.ExtraModuleSlots, ExtraModuleSlotRules.MIN_EXTRA, ExtraModuleSlotRules.MAX_EXTRA, messages);
         target.BuddyOxygenRate = Clamp(nameof(options.BuddyOxygenRate), options.BuddyOxygenRate, BuddyOxygenRules.MIN_RATE, BuddyOxygenRules.MAX_RATE, BuddyOxygenRules.DEFAULT_RATE, messages);
         target.BuddyOxygenRange = Clamp(nameof(options.BuddyOxygenRange), options.BuddyOxygenRange, BuddyOxygenRules.MIN_RANGE, BuddyOxygenRules.MAX_RANGE, BuddyOxygenRules.DEFAULT_RANGE, messages);

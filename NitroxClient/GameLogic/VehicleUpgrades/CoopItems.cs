@@ -32,7 +32,7 @@ public static class CoopItems
     public const int CYCLOPS_GUNNER_STATION = 20014;
     public const int CYCLOPS_ENGINEER_CONSOLE = 20015;
     public const int CYCLOPS_DRONE_BAY = 20016;
-    public const int SCOUT_DRONE = 20017;
+    // 20017 was the Scout Drone item (MRE 1.9.0.x): the drone is launched by the bay now and is no item. The number is not given to anything else.
 
     /// <summary>The game's own Seamoth Solar Charger (TechType.SeamothSolarCharge, 2102): adopted, not a new item.</summary>
     public const int SEAMOTH_SOLAR = (int)TechType.SeamothSolarCharge;
@@ -119,12 +119,8 @@ public static class CoopItems
 
     private static readonly CoopIngredient[] DroneBayRecipe =
     [
-        new(TechType.AdvancedWiringKit, 1), new(TechType.Titanium, 2), new(TechType.Lubricant, 1)
-    ];
-
-    private static readonly CoopIngredient[] ScoutDroneRecipe =
-    [
-        new(TechType.AdvancedWiringKit, 1), new(TechType.ComputerChip, 1), new(TechType.Battery, 1), new(TechType.Titanium, 2)
+        // the old Scout Drone item's parts are folded in (the drones are launched by the bay now, with the Cyclops' energy)
+        new(TechType.AdvancedWiringKit, 1), new(TechType.ComputerChip, 1), new(TechType.Titanium, 3), new(TechType.Lubricant, 1)
     ];
 
     private static readonly string[] NoTab = [];
@@ -133,7 +129,7 @@ public static class CoopItems
     /// <summary>
     /// Every item, new and adopted. Placeholders in the tooltips: {depth} (the crush depth in metres the module gives), {speed}, {seconds}, {cooldown} and {energy} (the afterburner),
     /// {rate} (solar energy per second at the surface at noon), {shareRange} {shareRate} {threshold} {reserve} {towPercent} {towDistance} {towAttach} (group 2), {sonarRange} and {clearance} (the terrain sonar,
-    /// group 3), {gunnerEnergy} {gunnerCooldown} {gunnerRange} (the gunner station, group 3), {engineerSpeed} {overdriveSeconds} {overdriveCooldown} {shieldSaving} {ventCooldown} {silentBonus} (the engineer console, group 3), {droneSpeed} {droneRange} {droneHealth} {zapEnergy} {zapCooldown} {zapRadius} (the drone bay and the scout drone, group 3). The texts are plain ASCII on purpose: the game computes the glyphs of its font before the mod's strings are added.
+    /// group 3), {gunnerEnergy} {gunnerCooldown} {gunnerRange} (the gunner station, group 3), {engineerSpeed} {overdriveSeconds} {overdriveCooldown} {shieldSaving} {ventCooldown} {silentBonus} (the engineer console, group 3), {droneSpeed} {droneRange} {droneEnergy} {droneLifetime} {droneCooldown} (the drone bay, group 3). The texts are plain ASCII on purpose: the game computes the glyphs of its font before the mod's strings are added.
     /// </summary>
     public static readonly IReadOnlyList<CoopItemDefinition> All =
     [
@@ -203,13 +199,9 @@ public static class CoopItems
             CoopVehicle.Cyclops, CoopItemKind.EngineerConsole, 0, TechType.CyclopsThermalReactorModule, TechType.CyclopsFireSuppressionModule, 0, EquipmentType.CyclopsModule, QuickSlotType.Passive,
             1, 1, 5f, EngineerConsoleRecipe, CraftTree.Type.CyclopsFabricator, NoTab, TechType.Cyclops),
         new("CoopCyclopsDroneBay", CYCLOPS_DRONE_BAY, "f44bd6df-c8c3-431b-b392-900a6482d55c", "Cyclops Drone Bay",
-            "Passive module. A dock on the hull holds a Scout Drone and a console in the engine room flies it: a camera drone that goes {droneSpeed} times as fast as a Seamoth, sees as far as {droneRange} metres from the Cyclops (static on the picture near the edge), marks resources and threats for everybody and carries a zapper. Load the drone at the console; it recharges in the bay.",
+            "Passive module. The left screen of the vehicle bay terminal launches a Scout Drone: a disposable camera drone that goes {droneSpeed} times as fast as a Seamoth, sees as far as {droneRange} metres from the Cyclops (static on the picture near the edge) and marks resources and threats for everybody. A launch takes {droneEnergy} energy of the Cyclops; the drone flies {droneLifetime} seconds and then self-destructs (leaving the console ends it at once), and the next one is ready {droneCooldown} seconds later. One pilot at a time.",
             CoopVehicle.Cyclops, CoopItemKind.DroneBay, 0, TechType.CyclopsThermalReactorModule, TechType.MapRoomCamera, 0, EquipmentType.CyclopsModule, QuickSlotType.Passive,
-            1, 1, 5f, DroneBayRecipe, CraftTree.Type.CyclopsFabricator, NoTab, TechType.Cyclops),
-        new("CoopScoutDrone", SCOUT_DRONE, "7e88148b-7508-444a-bc21-7527836543c1", "Scout Drone",
-            "A camera drone for the Cyclops Drone Bay. Fast ({droneSpeed} times a Seamoth) and fragile ({droneHealth} health): creatures attack it, and a destroyed drone is gone. Its zapper ({zapEnergy} of its battery, every {zapCooldown} seconds, {zapRadius} metres around it) knocks Lava Larvae off the hull and scares small creatures. Put it into the bay at the drone console.",
-            CoopVehicle.Cyclops, CoopItemKind.ScoutDrone, 0, TechType.MapRoomCamera, TechType.MapRoomCamera, 0, EquipmentType.None, QuickSlotType.None,
-            2, 2, 8f, ScoutDroneRecipe, CraftTree.Type.CyclopsFabricator, NoTab, TechType.Cyclops)
+            1, 1, 5f, DroneBayRecipe, CraftTree.Type.CyclopsFabricator, NoTab, TechType.Cyclops)
     ];
 
     private static Dictionary<int, CoopItemDefinition> byNumber;

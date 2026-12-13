@@ -40,14 +40,29 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         Occupied,
         SeatedElsewhere,
         NotAPlayer,
-        CoolingDown
+        CoolingDown,
+
+        /// <summary>The wait for the next launch is frozen: the Cyclops has not the power of a launch.</summary>
+        NoPower
+    }
+
+    /// <summary>
+    ///     The wait of a Cyclops for its next launch: it runs until <see cref="Until" />, or, while the Cyclops has not the power of a launch, it is <see cref="Frozen" /> with <see cref="FrozenLeft" /> milliseconds to go,
+    ///     and goes on from there when the power is back.
+    /// </summary>
+    internal readonly record struct Cooldown(long Until, bool Frozen, long FrozenLeft)
+    {
+        public long LeftAt(long now) => Frozen ? FrozenLeft : Math.Max(0L, Until - now);
     }
 
     private readonly IPacketSender packetSender = packetSender;
     private readonly Lock gate = new();
     private readonly Dictionary<NitroxId, Seat> seatByCyclops = [];
     private readonly Dictionary<SessionId, NitroxId> cyclopsBySession = [];
-    private readonly Dictionary<NitroxId, long> cooldownUntil = [];
+    private readonly Dictionary<NitroxId, Cooldown> cooldowns = [];
+
+    /// <summary>The Cyclopses whose simulator says they have not the power of a launch (<see cref="CyclopsDroneSeatMessage.Power" />).</summary>
+    private readonly HashSet<NitroxId> unpowered = [];
 
     /// <summary>The clock of the flights, the payments and the cooldowns, in milliseconds; a test sets its own.</summary>
     internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
@@ -90,14 +105,15 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
             {
                 return SitResult.SeatedElsewhere;
             }
-            if (cooldownUntil.TryGetValue(cyclopsId, out long until))
+            if (cooldowns.TryGetValue(cyclopsId, out Cooldown cooldown))
             {
-                if (until > now)
+                long left = cooldown.LeftAt(now);
+                if (left > 0L)
                 {
-                    cooldownLeft = ScoutDroneRules.SecondsLeft(until, now);
-                    return SitResult.CoolingDown;
+                    cooldownLeft = left / 1000f;
+                    return cooldown.Frozen ? SitResult.NoPower : SitResult.CoolingDown;
                 }
-                cooldownUntil.Remove(cyclopsId);
+                cooldowns.Remove(cyclopsId);
             }
             holder = new Seat(cyclopsId, session, name ?? string.Empty, Phase.Paying, now, 0L, 0L, simulator);
             seatByCyclops[cyclopsId] = holder;
@@ -202,7 +218,56 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         long now = Clock();
         lock (gate)
         {
-            return cooldownUntil.TryGetValue(cyclopsId, out long until) ? ScoutDroneRules.SecondsLeft(until, now) : 0f;
+            return cooldowns.TryGetValue(cyclopsId, out Cooldown cooldown) ? cooldown.LeftAt(now) / 1000f : 0f;
+        }
+    }
+
+    /// <summary>Whether the wait of that Cyclops is frozen for want of power.</summary>
+    public bool IsCooldownFrozen(NitroxId cyclopsId)
+    {
+        lock (gate)
+        {
+            return cooldowns.TryGetValue(cyclopsId, out Cooldown cooldown) && cooldown.Frozen && cooldown.FrozenLeft > 0L;
+        }
+    }
+
+    /// <summary>
+    ///     The simulator says whether the Cyclops has the power of a launch. Without it, a running wait stops where it is; with it again, a frozen wait goes on from where it stopped (and a wait that starts while there
+    ///     is no power starts frozen). True when a wait changed, with what is left of it (seconds) and whether it is frozen now: the caller tells everybody.
+    /// </summary>
+    public bool SetPowered(NitroxId cyclopsId, bool powered, out float secondsLeft, out bool frozen)
+    {
+        long now = Clock();
+        lock (gate)
+        {
+            secondsLeft = 0f;
+            frozen = false;
+            if (powered)
+            {
+                unpowered.Remove(cyclopsId);
+            }
+            else
+            {
+                unpowered.Add(cyclopsId);
+            }
+            if (!cooldowns.TryGetValue(cyclopsId, out Cooldown cooldown))
+            {
+                return false;
+            }
+            long left = cooldown.LeftAt(now);
+            if (left <= 0L)
+            {
+                cooldowns.Remove(cyclopsId);
+                return false;
+            }
+            if (cooldown.Frozen == !powered)
+            {
+                return false;
+            }
+            cooldowns[cyclopsId] = powered ? new Cooldown(now + left, false, 0L) : new Cooldown(0L, true, left);
+            secondsLeft = left / 1000f;
+            frozen = !powered;
+            return true;
         }
     }
 
@@ -224,7 +289,8 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
     {
         lock (gate)
         {
-            cooldownUntil.Remove(cyclopsId);
+            cooldowns.Remove(cyclopsId);
+            unpowered.Remove(cyclopsId);
             if (!seatByCyclops.TryGetValue(cyclopsId, out Seat seat))
             {
                 return [];
@@ -299,13 +365,14 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         cyclopsBySession.Remove(seat.Session);
         if (seat.Phase == Phase.Flying && seat.CooldownMilliseconds > 0)
         {
-            cooldownUntil[seat.CyclopsId] = now + seat.CooldownMilliseconds;
-            if (cooldownUntil.Count > 32)
+            // A launch that took the last of the power starts a frozen wait
+            cooldowns[seat.CyclopsId] = unpowered.Contains(seat.CyclopsId) ? new Cooldown(0L, true, seat.CooldownMilliseconds) : new Cooldown(now + seat.CooldownMilliseconds, false, 0L);
+            if (cooldowns.Count > 32)
             {
                 // Cyclopses come and go: forget the cooldowns that are over
-                foreach (NitroxId over in cooldownUntil.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToList())
+                foreach (NitroxId over in cooldowns.Where(pair => pair.Value.LeftAt(now) <= 0L).Select(pair => pair.Key).ToList())
                 {
-                    cooldownUntil.Remove(over);
+                    cooldowns.Remove(over);
                 }
             }
         }
@@ -314,21 +381,31 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
 
     // ---- telling people
 
-    /// <summary>Tells everybody that these drones are gone (everybody but <paramref name="except" /> when it is given, for a player who is gone), each with the cooldown that started.</summary>
+    /// <summary>
+    ///     Tells everybody that these drones are gone (everybody but <paramref name="except" /> when it is given, for a player who is gone), each with the cooldown that started; a cooldown that starts frozen (no power)
+    ///     is told as such right after.
+    /// </summary>
     public async Task BroadcastEndedAsync(IReadOnlyList<Seat> ended, CyclopsDroneSeatReason reason, SessionId? except = null)
     {
         foreach (Seat seat in ended)
         {
-            CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, seat.CyclopsId, seat.Session, seat.Name, reason, CooldownSecondsOf(seat));
-            if (except.HasValue)
+            await SendAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Released, seat.CyclopsId, seat.Session, seat.Name, reason, CooldownSecondsOf(seat)), except);
+            if (IsCooldownFrozen(seat.CyclopsId))
             {
-                await packetSender.SendPacketToOthersAsync(packet, except.Value);
-            }
-            else
-            {
-                await packetSender.SendPacketToAllAsync(packet);
+                await SendAsync(CooldownPacket(seat.CyclopsId, CooldownLeft(seat.CyclopsId), true), except);
             }
         }
+    }
+
+    /// <summary>What everybody is told of the wait of a Cyclops: how long, and whether it is frozen.</summary>
+    public static CyclopsDroneSeat CooldownPacket(NitroxId cyclopsId, float seconds, bool frozen)
+    {
+        return new CyclopsDroneSeat(CyclopsDroneSeatMessage.Cooldown, cyclopsId, default, string.Empty, frozen ? CyclopsDroneSeatReason.NoPower : CyclopsDroneSeatReason.Cooldown, seconds);
+    }
+
+    private ValueTask SendAsync(CyclopsDroneSeat packet, SessionId? except)
+    {
+        return except.HasValue ? packetSender.SendPacketToOthersAsync(packet, except.Value) : packetSender.SendPacketToAllAsync(packet);
     }
 
     /// <summary>Tells a client that joined about the drones that fly (with their time) and about the Cyclopses that wait for a cooldown.</summary>
@@ -336,20 +413,20 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
     {
         long now = Clock();
         List<Seat> flying;
-        List<(NitroxId CyclopsId, float Seconds)> cooling;
+        List<(NitroxId CyclopsId, float Seconds, bool Frozen)> cooling;
         lock (gate)
         {
             flying = seatByCyclops.Values.Where(seat => seat.Phase == Phase.Flying).ToList();
-            cooling = cooldownUntil.Where(pair => pair.Value > now).Select(pair => (pair.Key, ScoutDroneRules.SecondsLeft(pair.Value, now))).ToList();
+            cooling = cooldowns.Where(pair => pair.Value.LeftAt(now) > 0L).Select(pair => (pair.Key, pair.Value.LeftAt(now) / 1000f, pair.Value.Frozen)).ToList();
         }
         foreach (Seat seat in flying)
         {
             await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, seat.CyclopsId, seat.Session, seat.Name, CyclopsDroneSeatReason.None, ScoutDroneRules.SecondsLeft(seat.EndsAt, now)),
                                                session);
         }
-        foreach ((NitroxId cyclopsId, float seconds) in cooling)
+        foreach ((NitroxId cyclopsId, float seconds, bool frozen) in cooling)
         {
-            await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Cooldown, cyclopsId, default, string.Empty, CyclopsDroneSeatReason.Cooldown, seconds), session);
+            await packetSender.SendPacketAsync(CooldownPacket(cyclopsId, seconds, frozen), session);
         }
     }
 

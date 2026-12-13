@@ -271,6 +271,86 @@ public class CyclopsDroneSeatProcessorTest
         LastTo(simulator).Message.Should().Be(CyclopsDroneSeatMessage.Pay, "the cooldown is over");
     }
 
+    private Task ReportPower(bool powered, Player? from = null) =>
+        Send(from ?? simulator, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Power, cyclops.Id, default, string.Empty, powered ? CyclopsDroneSeatReason.None : CyclopsDroneSeatReason.NoPower));
+
+    [TestMethod]
+    public async Task TheWaitFreezesWithoutPowerAndGoesOnWhenThePowerIsBack()
+    {
+        await Launch(alice);
+        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id));
+        clock += 20_000;
+        packetSender.SentToAll.Clear();
+
+        await ReportPower(false);
+        CyclopsDroneSeat frozen = LastToAll();
+        frozen.Message.Should().Be(CyclopsDroneSeatMessage.Cooldown);
+        frozen.Reason.Should().Be(CyclopsDroneSeatReason.NoPower, "everybody is told that the wait is frozen");
+        frozen.Seconds.Should().BeApproximately(serverOptions.DroneCooldownSeconds - 20f, 0.01f);
+
+        clock += 300_000;
+        arbiter.CooldownLeft(cyclops.Id).Should().BeApproximately(serverOptions.DroneCooldownSeconds - 20f, 0.01f, "a frozen wait does not run");
+        await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
+        LastTo(bob).Message.Should().Be(CyclopsDroneSeatMessage.Denied);
+        LastTo(bob).Reason.Should().Be(CyclopsDroneSeatReason.NoPower);
+
+        await ReportPower(false);
+        packetSender.SentToAll.Should().ContainSingle("the same report again changes nothing");
+
+        await ReportPower(true);
+        CyclopsDroneSeat running = LastToAll();
+        running.Reason.Should().Be(CyclopsDroneSeatReason.Cooldown);
+        running.Seconds.Should().BeApproximately(serverOptions.DroneCooldownSeconds - 20f, 0.01f, "the wait goes on from where it stopped");
+
+        clock += (long)((serverOptions.DroneCooldownSeconds - 20f) * 1000f);
+        await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
+        LastTo(simulator).Message.Should().Be(CyclopsDroneSeatMessage.Pay, "the wait is over");
+    }
+
+    [TestMethod]
+    public async Task AWaitThatStartsWithoutPowerStartsFrozen()
+    {
+        await Launch(alice);
+        await ReportPower(false);
+        packetSender.SentToAll.Clear();
+
+        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id));
+
+        packetSender.SentToAll.Should().HaveCount(2);
+        ((CyclopsDroneSeat)packetSender.SentToAll[0]).Message.Should().Be(CyclopsDroneSeatMessage.Released);
+        CyclopsDroneSeat frozen = LastToAll();
+        frozen.Message.Should().Be(CyclopsDroneSeatMessage.Cooldown);
+        frozen.Reason.Should().Be(CyclopsDroneSeatReason.NoPower);
+        clock += 600_000;
+        arbiter.CooldownLeft(cyclops.Id).Should().BeApproximately(serverOptions.DroneCooldownSeconds, 0.01f);
+        arbiter.IsCooldownFrozen(cyclops.Id).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public async Task OnlyTheSimulatorIsHeardOnThePower()
+    {
+        await Launch(alice);
+        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id));
+        packetSender.SentToAll.Clear();
+
+        await ReportPower(false, alice);
+
+        packetSender.SentToAll.Should().BeEmpty();
+        arbiter.IsCooldownFrozen(cyclops.Id).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task ThePilotIsToldWhatTheLaunchCostAndWhatIsLeft()
+    {
+        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        await Send(simulator, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, cyclops.Id, alice.SessionId, string.Empty, CyclopsDroneSeatReason.None, 0f, 4.2f, 37f));
+
+        CyclopsDroneSeat told = LastToAll();
+        told.Message.Should().Be(CyclopsDroneSeatMessage.Seated);
+        told.PowerUsedPercent.Should().Be(4.2f);
+        told.PowerLeftPercent.Should().Be(37f);
+    }
+
     [TestMethod]
     public async Task TheCooldownIsPerCyclops()
     {
@@ -391,7 +471,7 @@ public class CyclopsDroneSeatProcessorTest
     public void TheSeatAndPosePacketsSurviveTheSerializer()
     {
         Packet.InitSerializer();
-        CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, new NitroxId(), (SessionId)(ushort)4, "Alice", CyclopsDroneSeatReason.TimeUp, 60f);
+        CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, new NitroxId(), (SessionId)(ushort)4, "Alice", CyclopsDroneSeatReason.TimeUp, 60f, 4.2f, 37f);
 
         CyclopsDroneSeat received = (CyclopsDroneSeat)Packet.Deserialize(packet.Serialize());
 
@@ -399,6 +479,9 @@ public class CyclopsDroneSeatProcessorTest
         new CyclopsDroneSeat(CyclopsDroneSeatMessage.Take, new NitroxId(), default, null!, CyclopsDroneSeatReason.None).PlayerName.Should().BeEmpty("a name is never null");
         new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, float.NaN).Seconds.Should().Be(0f);
         new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, -4f).Seconds.Should().Be(0f);
+        new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, new NitroxId(), default, "A", CyclopsDroneSeatReason.None).PowerLeftPercent.Should().Be(-1f, "not known unless the payer says");
+        new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, 0f, float.NaN, 250f).PowerUsedPercent.Should().Be(-1f);
+        new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, 0f, float.NaN, 250f).PowerLeftPercent.Should().Be(100f);
 
         CyclopsDronePose pose = new(new NitroxId(), new NitroxVector3(1f, -20f, 3f), NitroxQuaternion.Identity, true);
         CyclopsDronePose poseReceived = (CyclopsDronePose)Packet.Deserialize(pose.Serialize());

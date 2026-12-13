@@ -65,6 +65,9 @@ internal sealed class CyclopsDroneSeatProcessor(
                     await arbiter.BroadcastEndedAsync(ended, reason);
                 }
                 break;
+            case CyclopsDroneSeatMessage.Power:
+                await Power(context, packet, session, name);
+                break;
             default:
                 logger.ZLogWarning($"{name} sent a scout drone message of the kind {packet.Message}, which only the server may send; dropped");
                 break;
@@ -127,6 +130,31 @@ internal sealed class CyclopsDroneSeatProcessor(
             case CyclopsDroneArbiter.SitResult.CoolingDown:
                 await context.ReplyAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Denied, packet.CyclopsId, session, name, CyclopsDroneSeatReason.Cooldown, cooldownLeft));
                 break;
+            case CyclopsDroneArbiter.SitResult.NoPower:
+                // the wait is frozen for want of power: the player is told so, and the frozen wait again (their table may have it running)
+                await context.ReplyAsync(CyclopsDroneArbiter.CooldownPacket(packet.CyclopsId, cooldownLeft, true));
+                await context.ReplyAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Denied, packet.CyclopsId, session, name, CyclopsDroneSeatReason.NoPower, cooldownLeft));
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     The simulator of the Cyclops says whether its cells hold the power of a launch: the wait for the next launch is frozen while they do not, and goes on when they do (everybody is told). A report from a client
+    ///     that does not simulate the Cyclops is dropped.
+    /// </summary>
+    private async Task Power(AuthProcessorContext context, CyclopsDroneSeat packet, SessionId session, string name)
+    {
+        Player? simulator = simulationOwnershipData.GetPlayerForLock(packet.CyclopsId);
+        if (simulator == null || simulator.SessionId != session)
+        {
+            logger.ZLogDebug($"{name} reported the power of {packet.CyclopsId}, which they do not simulate; dropped");
+            return;
+        }
+        bool powered = packet.Reason != CyclopsDroneSeatReason.NoPower;
+        if (arbiter.SetPowered(packet.CyclopsId, powered, out float secondsLeft, out bool frozen))
+        {
+            logger.ZLogInformation($"the scout drone wait of {packet.CyclopsId} {(frozen ? "is frozen: no power" : "goes on: power is back")}, {secondsLeft:F0} s left (reported by {name})");
+            await context.SendToAllAsync(CyclopsDroneArbiter.CooldownPacket(packet.CyclopsId, secondsLeft, frozen));
         }
     }
 
@@ -154,7 +182,7 @@ internal sealed class CyclopsDroneSeatProcessor(
         }
         float seconds = (flying.EndsAt - flying.Since) / 1000f;
         logger.ZLogInformation($"{flying.Name}'s scout drone of {answer.CyclopsId} flies for {seconds} s (paid by {simulatorName})");
-        await context.SendToAllAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, answer.CyclopsId, pilot, flying.Name, CyclopsDroneSeatReason.None, seconds));
+        await context.SendToAllAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, answer.CyclopsId, pilot, flying.Name, CyclopsDroneSeatReason.None, seconds, answer.PowerUsedPercent, answer.PowerLeftPercent));
     }
 
     private static Task Deny(AuthProcessorContext context, NitroxId cyclopsId, SessionId session, string name, CyclopsDroneSeatReason reason)

@@ -196,6 +196,10 @@ public class DroneBay : MonoBehaviour
         }
         launchRoot.localPosition = Nudged(DroneLayout.LaunchPoint);
         terminalScreen?.SetVisible(available);
+        if (available && TryGetCyclopsId(out NitroxId powerCyclopsId))
+        {
+            DroneSeats.ReportPower(powerCyclopsId, subRoot);
+        }
         SyncDroneWithServer();
         if (terminalScreen != null && terminalScreen.Exists && available)
         {
@@ -385,11 +389,15 @@ public class DroneBay : MonoBehaviour
         {
             return $"drone out, {Mathf.CeilToInt(DroneSeats.SecondsLeft(id))} s";
         }
+        float cooldown = DroneSeats.CooldownLeft(id);
+        if (cooldown > 0f && (DroneSeats.IsCooldownFrozen(id) || !HasLaunchPower()))
+        {
+            return $"no power, next drone in {Mathf.CeilToInt(cooldown)} s";
+        }
         if (!HasLaunchPower())
         {
             return "no power";
         }
-        float cooldown = DroneSeats.CooldownLeft(id);
         if (cooldown > 0f)
         {
             return $"next drone in {Mathf.CeilToInt(cooldown)} s";
@@ -425,16 +433,20 @@ public class DroneBay : MonoBehaviour
         string pilot = DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat) ? seat.Name : string.Empty;
         float cooldown = DroneSeats.CooldownLeft(id);
         bool hasPower = HasLaunchPower();
-        bool canLaunch = state == State.Idle && string.IsNullOrEmpty(pilot) && cooldown <= 0f && hasPower;
+        bool canLaunch = state == State.Idle && string.IsNullOrEmpty(pilot) && cooldown <= 0f && hasPower && !DroneSeats.IsCooldownFrozen(id);
         string hover = Language.main.Get("Nitrox_DroneConsoleLaunch");
         string hint = string.Format(Language.main.Get("Nitrox_DroneConsoleLaunchHint"), LaunchCostText(), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLifetimeSeconds));
         if (!string.IsNullOrEmpty(pilot))
         {
             hint = seat.Session == DroneSeats.LocalSession ? Language.main.Get("Nitrox_DroneConsoleFlying") : string.Format(Language.main.Get("Nitrox_DroneConsoleOccupied"), pilot);
         }
-        else if (!hasPower)
+        else if (!hasPower || DroneSeats.IsCooldownFrozen(id))
         {
             hint = string.Format(Language.main.Get("Nitrox_DroneConsoleNoPower"), LaunchCostText());
+            if (cooldown > 0f)
+            {
+                hint += string.Format(Language.main.Get("Nitrox_DroneConsoleFrozen"), Mathf.CeilToInt(cooldown));
+            }
         }
         else if (cooldown > 0f)
         {
@@ -457,7 +469,7 @@ public class DroneBay : MonoBehaviour
                 ErrorMessage.AddMessage($"{seat.Name} is flying the Scout Drone");
                 return;
             }
-            if (!HasLaunchPower())
+            if (!HasLaunchPower() || DroneSeats.IsCooldownFrozen(id))
             {
                 ErrorMessage.AddMessage(string.Format(Language.main.Get("Nitrox_DroneConsoleNoPower"), LaunchCostText()));
                 return;
@@ -532,6 +544,11 @@ public class DroneBay : MonoBehaviour
         }
         if (packet.SessionId == DroneSeats.LocalSession && state == State.Requesting)
         {
+            string cost = DroneSeats.LaunchCostMessage(packet);
+            if (cost != null)
+            {
+                ErrorMessage.AddMessage(cost);
+            }
             if (!CanBeginFlight(out string why))
             {
                 // The player moved on while the server was answering: the drone ends at once (SyncDroneWithServer tells the server)

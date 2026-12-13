@@ -38,8 +38,17 @@ public enum CyclopsDroneSeatMessage : byte
     /// <summary>The simulator to the server: the answer to <see cref="Pay" />; <see cref="CyclopsDroneSeatReason.None" /> means paid.</summary>
     Paid = 7,
 
-    /// <summary>Server to a player who joins: the console of this Cyclops waits <see cref="CyclopsDroneSeat.Seconds" /> more seconds before the next launch.</summary>
-    Cooldown = 8
+    /// <summary>
+    /// Server to a player who joins, and to everybody when the wait stops or goes on: the console of this Cyclops waits <see cref="CyclopsDroneSeat.Seconds" /> more seconds before the next launch.
+    /// <see cref="CyclopsDroneSeat.Reason" /> is <see cref="CyclopsDroneSeatReason.NoPower" /> while the wait is frozen (the Cyclops has not the power of a launch), else <see cref="CyclopsDroneSeatReason.Cooldown" />.
+    /// </summary>
+    Cooldown = 8,
+
+    /// <summary>
+    /// The simulator to the server: whether the Cyclops' cells hold the power of a launch now (<see cref="CyclopsDroneSeatReason.None" />) or not (<see cref="CyclopsDroneSeatReason.NoPower" />). Sent when it
+    /// changes; the wait for the next launch is frozen while there is no power. Only the client that simulates the Cyclops is heard.
+    /// </summary>
+    Power = 9
 }
 
 /// <summary>Why a flight ended or a launch was refused.</summary>
@@ -111,8 +120,17 @@ public class CyclopsDroneSeat : Packet
     /// <summary>Seconds: the time the drone has left (<see cref="CyclopsDroneSeatMessage.Seated" />), or the cooldown (<see cref="CyclopsDroneSeatMessage.Released" />, <see cref="CyclopsDroneSeatMessage.Cooldown" />, a denial for the cooldown).</summary>
     public float Seconds { get; }
 
-    public CyclopsDroneSeat(CyclopsDroneSeatMessage message, NitroxId cyclopsId, SessionId sessionId, string playerName, CyclopsDroneSeatReason reason, float seconds = 0f)
+    /// <summary>The share of a full Cyclops that the launch used, percent (<see cref="CyclopsDroneSeatMessage.Paid" />, and passed on in the <see cref="CyclopsDroneSeatMessage.Seated" /> of a launch); -1: not known.</summary>
+    public float PowerUsedPercent { get; }
+
+    /// <summary>The share of a full Cyclops left after the launch, percent (as <see cref="PowerUsedPercent" />); -1: not known.</summary>
+    public float PowerLeftPercent { get; }
+
+    public CyclopsDroneSeat(CyclopsDroneSeatMessage message, NitroxId cyclopsId, SessionId sessionId, string playerName, CyclopsDroneSeatReason reason, float seconds = 0f, float powerUsedPercent = -1f,
+                            float powerLeftPercent = -1f)
     {
+        PowerUsedPercent = Percent(powerUsedPercent);
+        PowerLeftPercent = Percent(powerLeftPercent);
         Message = message;
         CyclopsId = cyclopsId;
         SessionId = sessionId;
@@ -120,6 +138,8 @@ public class CyclopsDroneSeat : Packet
         Reason = reason;
         Seconds = float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f ? 0f : seconds;
     }
+
+    private static float Percent(float value) => float.IsNaN(value) || float.IsInfinity(value) || value < 0f ? -1f : Math.Min(100f, value);
 
     public static CyclopsDroneSeat Take(NitroxId cyclopsId) => new(CyclopsDroneSeatMessage.Take, cyclopsId, default, string.Empty, CyclopsDroneSeatReason.None);
 

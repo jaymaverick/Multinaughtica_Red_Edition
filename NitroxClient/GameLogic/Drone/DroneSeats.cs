@@ -22,7 +22,19 @@ public static class DroneSeats
     public readonly record struct Seat(SessionId Session, string Name, float EndsAt);
 
     private static readonly Dictionary<NitroxId, Seat> byCyclops = [];
-    private static readonly Dictionary<NitroxId, float> cooldownUntil = [];
+    /// <summary>The wait of a Cyclops for its next launch: until <see cref="Until" /> on this client's clock, or frozen (no power) with <see cref="FrozenLeft" /> seconds to go.</summary>
+    private readonly record struct Wait(float Until, bool Frozen, float FrozenLeft);
+
+    private static readonly Dictionary<NitroxId, Wait> cooldownUntil = [];
+
+    /// <summary>What this client last told the server of the power of the Cyclopses it simulates, and when.</summary>
+    private static readonly Dictionary<NitroxId, (bool Powered, float At)> reportedPower = [];
+
+    /// <summary>A report of the power is sent again after this long even if nothing changed (the server may have restarted, or the simulator changed).</summary>
+    private const float POWER_RESEND_SECONDS = 10f;
+
+    /// <summary>A report of the power is not sent more often than this, so that power that hovers at the cost does not flood the server.</summary>
+    private const float POWER_MIN_INTERVAL_SECONDS = 1f;
     private static bool subscribed;
     private static NitroxId pendingCyclopsId;
     private static float pendingSince;
@@ -51,6 +63,7 @@ public static class DroneSeats
     {
         byCyclops.Clear();
         cooldownUntil.Clear();
+        reportedPower.Clear();
         pendingCyclopsId = null;
     }
 
@@ -83,7 +96,55 @@ public static class DroneSeats
     /// <summary>Seconds that Cyclops still waits for its next launch (0 when it may launch).</summary>
     public static float CooldownLeft(NitroxId cyclopsId)
     {
-        return cyclopsId != null && cooldownUntil.TryGetValue(cyclopsId, out float until) ? Mathf.Max(0f, until - Time.unscaledTime) : 0f;
+        if (cyclopsId == null || !cooldownUntil.TryGetValue(cyclopsId, out Wait wait))
+        {
+            return 0f;
+        }
+        return wait.Frozen ? wait.FrozenLeft : Mathf.Max(0f, wait.Until - Time.unscaledTime);
+    }
+
+    /// <summary>Whether the wait of that Cyclops is frozen because it has not the power of a launch (the server says so).</summary>
+    public static bool IsCooldownFrozen(NitroxId cyclopsId)
+    {
+        return cyclopsId != null && cooldownUntil.TryGetValue(cyclopsId, out Wait wait) && wait.Frozen && wait.FrozenLeft > 0f;
+    }
+
+    /// <summary>
+    /// On the client that simulates the Cyclops: tells the server whether its cells hold the power of a launch, when that changes (and now and then again), so that the server freezes the wait for the next launch
+    /// while they do not. Called with every refresh of the bay; a client that does not simulate the Cyclops says nothing.
+    /// </summary>
+    public static void ReportPower(NitroxId cyclopsId, SubRoot cyclops)
+    {
+        if (cyclopsId == null || !cyclops || !VehicleUpgradeSettings.Received)
+        {
+            return;
+        }
+        if (!NitroxServiceLocator.LocateService<SimulationOwnership>().HasAnyLockType(cyclopsId))
+        {
+            // another client simulates it: when this one simulates it again, it reports at once
+            reportedPower.Remove(cyclopsId);
+            return;
+        }
+        PowerRelay relay = cyclops.powerRelay;
+        bool powered = ScoutDroneRules.CanPayLaunch(VehicleUpgradeSettings.DroneLaunchEnergy, relay ? relay.GetPower() : 0f, GameModeUtils.RequiresPower());
+        float now = Time.unscaledTime;
+        bool reported = reportedPower.TryGetValue(cyclopsId, out (bool Powered, float At) last);
+        if (reported)
+        {
+            float since = now - last.At;
+            if ((last.Powered == powered && since < POWER_RESEND_SECONDS) || since < POWER_MIN_INTERVAL_SECONDS)
+            {
+                return;
+            }
+        }
+        if (!reported || last.Powered != powered)
+        {
+            Log.Info($"[VehicleUpgrades] scout drone: Cyclops {cyclopsId} {(powered ? "has" : "has not")} the power of a launch ({(relay ? relay.GetPower() : 0f):F0} of {(relay ? relay.GetMaxPower() : 0f):F0}); told the server");
+        }
+        reportedPower[cyclopsId] = (powered, now);
+        Subscribe();
+        NitroxServiceLocator.LocateService<IPacketSender>().Send(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Power, cyclopsId, default, string.Empty,
+                                                                                      powered ? CyclopsDroneSeatReason.None : CyclopsDroneSeatReason.NoPower));
     }
 
     public static bool HasPending(NitroxId cyclopsId)
@@ -148,7 +209,9 @@ public static class DroneSeats
                 Released?.Invoke(packet);
                 break;
             case CyclopsDroneSeatMessage.Cooldown:
-                SetCooldown(packet.CyclopsId, packet.Seconds);
+                bool frozen = packet.Reason == CyclopsDroneSeatReason.NoPower;
+                Log.Info($"[VehicleUpgrades] scout drone: the wait of Cyclops {packet.CyclopsId} {(frozen ? "is frozen (no power)" : "runs")}, {packet.Seconds:F0} s left");
+                SetCooldown(packet.CyclopsId, packet.Seconds, frozen);
                 break;
             case CyclopsDroneSeatMessage.Denied:
                 Log.Info($"[VehicleUpgrades] scout drone: the server refused the launch on Cyclops {packet.CyclopsId}: {packet.Reason}{(packet.Reason == CyclopsDroneSeatReason.Occupied ? $" ({packet.PlayerName} flies it)" : string.Empty)}{(packet.Reason == CyclopsDroneSeatReason.Cooldown ? $" ({packet.Seconds:F0} s left)" : string.Empty)}");
@@ -168,11 +231,11 @@ public static class DroneSeats
         }
     }
 
-    private static void SetCooldown(NitroxId cyclopsId, float seconds)
+    private static void SetCooldown(NitroxId cyclopsId, float seconds, bool frozen = false)
     {
         if (seconds > 0f)
         {
-            cooldownUntil[cyclopsId] = Time.unscaledTime + seconds;
+            cooldownUntil[cyclopsId] = frozen ? new Wait(0f, true, seconds) : new Wait(Time.unscaledTime + seconds, false, 0f);
         }
         else
         {
@@ -184,15 +247,25 @@ public static class DroneSeats
     private static void Pay(CyclopsDroneSeat ask)
     {
         CyclopsDroneSeatReason failure = CyclopsDroneSeatReason.Unavailable;
+        float usedPercent = -1f;
+        float leftPercent = -1f;
         if (NitroxEntity.TryGetObjectFrom(ask.CyclopsId, out GameObject cyclopsObject) && cyclopsObject.TryGetComponent(out SubRoot cyclops))
         {
+            PowerRelay relay = cyclops.powerRelay;
+            float before = relay ? relay.GetPower() : 0f;
             failure = Check(cyclops, ask);
+            if (failure == CyclopsDroneSeatReason.None && relay && relay.GetMaxPower() > 0f)
+            {
+                float max = relay.GetMaxPower();
+                usedPercent = 100f * Mathf.Max(0f, before - relay.GetPower()) / max;
+                leftPercent = 100f * relay.GetPower() / max;
+            }
         }
         else
         {
             Log.Info($"[VehicleUpgrades] scout drone: asked to pay a launch of Cyclops {ask.CyclopsId} that this client cannot find");
         }
-        NitroxServiceLocator.LocateService<IPacketSender>().Send(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, ask.CyclopsId, ask.SessionId, string.Empty, failure));
+        NitroxServiceLocator.LocateService<IPacketSender>().Send(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, ask.CyclopsId, ask.SessionId, string.Empty, failure, 0f, usedPercent, leftPercent));
     }
 
     private static CyclopsDroneSeatReason Check(SubRoot cyclops, CyclopsDroneSeat ask)
@@ -222,6 +295,17 @@ public static class DroneSeats
         return CyclopsDroneSeatReason.None;
     }
 
+    /// <summary>What the pilot reads when their drone is launched: "Used 4% Cyclops energy, 37% left" (null when the payer did not say, as for a player who joins while a drone flies).</summary>
+    public static string LaunchCostMessage(CyclopsDroneSeat packet)
+    {
+        if (packet.PowerUsedPercent < 0f || packet.PowerLeftPercent < 0f)
+        {
+            return null;
+        }
+        int used = packet.PowerUsedPercent > 0f ? Mathf.Max(1, Mathf.RoundToInt(packet.PowerUsedPercent)) : 0;
+        return string.Format(Language.main.Get("Nitrox_DroneLaunchCost"), used, Mathf.RoundToInt(packet.PowerLeftPercent));
+    }
+
     /// <summary>What the player reads when a launch is refused.</summary>
     public static string DeniedText(CyclopsDroneSeat packet)
     {
@@ -231,7 +315,7 @@ public static class DroneSeats
             CyclopsDroneSeatReason.SeatedElsewhere => "You are flying the Scout Drone of another Cyclops",
             CyclopsDroneSeatReason.NotAboard => "You have to be aboard the Cyclops",
             CyclopsDroneSeatReason.Cooldown => $"The next Scout Drone is ready in {Mathf.CeilToInt(packet.Seconds)} s",
-            CyclopsDroneSeatReason.NoPower => "The Cyclops has too little power for a Scout Drone",
+            CyclopsDroneSeatReason.NoPower => packet.Seconds > 0f ? $"The Cyclops has too little power for a Scout Drone; the wait of {Mathf.CeilToInt(packet.Seconds)} s goes on when it has" : "The Cyclops has too little power for a Scout Drone",
             CyclopsDroneSeatReason.NoModule => "The Cyclops has no Cyclops Drone Bay",
             CyclopsDroneSeatReason.NoSimulator => "Nobody is running the Cyclops: no drone can be launched",
             CyclopsDroneSeatReason.Busy => "The Scout Drone is being launched",

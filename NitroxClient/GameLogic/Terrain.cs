@@ -65,6 +65,33 @@ public class Terrain
         }
     }
 
+    /// <summary>
+    /// Whether this client lists the cell as loaded, and so reported it to the server as loaded
+    /// </summary>
+    public bool IsCellListedAsLoaded(AbsoluteEntityCell cell)
+    {
+        return visibleCells.Contains(cell);
+    }
+
+    /// <summary>
+    /// Takes a cell off the list of loaded cells and tells the server that it is unloaded, as if it had gone to sleep, so that its next wake reports it again and the server
+    /// sends everything in it again (see <see cref="NitroxClient.GameLogic.Spawning.SkippedSpawnRules" />).
+    /// </summary>
+    /// <returns>True if the cell was listed</returns>
+    public bool ForgetLoadedCell(AbsoluteEntityCell cell)
+    {
+        if (!visibleCells.Remove(cell))
+        {
+            return false;
+        }
+
+        addedCells.Remove(cell);
+        removedCells.Add(cell);
+        cellsPendingSync = true;
+        fullySpawnedCells.Remove((cell.BatchId.ToUnity(), cell.CellId.ToUnity(), cell.Level));
+        return true;
+    }
+
     public void AddFullySpawnedCell(AbsoluteEntityCell cell)
     {
         if (visibleCells.Contains(cell))

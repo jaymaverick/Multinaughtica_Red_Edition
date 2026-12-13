@@ -81,7 +81,8 @@ internal sealed class WorldEntitySpawner(EntityMetadataManager entityMetadataMan
 
     /// <summary>
     /// The entity is not spawned because its cell is not awake. It is not held back (see <see cref="SkippedSpawnTracker"/>): the next load of the cell brings it again with the whole
-    /// cell. The skip is counted by the state of the cell, and the first one of a cell is logged.
+    /// cell. The skip is counted by the state of the cell, and the first one of a cell is logged. A cell that this client still lists as loaded would not be asked for again on its
+    /// next wake: it is forgotten so that it is (<see cref="SkippedSpawnRules"/>).
     /// </summary>
     private void RecordSkippedSpawn(WorldEntity entity, EntityCell? cell)
     {
@@ -90,6 +91,10 @@ internal sealed class WorldEntitySpawner(EntityMetadataManager entityMetadataMan
         if (entities.SkippedSpawns.Record(entityCell, cellState) == 1)
         {
             Log.Info($"[SkippedSpawn] {entity.TechType} {entity.Id} not spawned, its cell is not awake (state {cellState}): {entityCell}. Other skips in that cell are only counted.");
+        }
+        if (entities.AskAgainForSkippedCell(entityCell, cellState))
+        {
+            Log.Info($"[SkippedSpawn] {entityCell} was still listed as loaded although it is {cellState}: its next wake would not have asked the server for it again, so {entity.TechType} {entity.Id} would have stayed missing. The cell is reported as unloaded and asked for again when it wakes.");
         }
     }
 

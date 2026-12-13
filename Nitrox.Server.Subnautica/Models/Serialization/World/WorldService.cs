@@ -373,6 +373,7 @@ internal class WorldService : IHostedService
             // Entities
             entityRegistry.AddEntities(pWorldData.EntityData.Entities);
             entityRegistry.AddEntitiesIgnoringDuplicate(pWorldData.GlobalRootData.Entities.OfType<Entity>().ToList());
+            MergeDoubledChildren();
             await escapePodManager.AddKnownPodsAsync(entityRegistry.GetEntities<EscapePodEntity>());
             // Before the cells are indexed: it puts the Crashfish back into the cell they stand in
             NormalizeCrashHomes();
@@ -496,6 +497,38 @@ internal class WorldService : IHostedService
         catch (Exception ex)
         {
             logger.ZLogWarning(ex, $"The check of the crash homes failed, the world is loaded as it is");
+        }
+    }
+
+    /// <summary>
+    ///     A parent that lists a child twice under one id (the 8 path children of every Cyclops built before 1.9.0.8): the copies are merged into the one the registry holds, so that
+    ///     its contents and the registry agree again. See <see cref="DoubledChildRepair" />. Finds nothing in a healthy world.
+    /// </summary>
+    private void MergeDoubledChildren()
+    {
+        try
+        {
+            int merged = 0;
+            List<Entity> parents = [];
+            foreach (Entity entity in entityRegistry.GetAllEntities())
+            {
+                int before = merged;
+                merged += DoubledChildRepair.Merge(entity, id => entityRegistry.GetEntityById(id).OrNull());
+                if (merged > before)
+                {
+                    parents.Add(entity);
+                }
+            }
+            if (merged > 0)
+            {
+                // The kept copies and what was moved under them are the objects the registry must hold
+                entityRegistry.AddEntitiesIgnoringDuplicate(parents.SelectMany(parent => parent.ChildEntities).ToList());
+                logger.ZLogWarning($"[WorldAudit] {merged} doubled children merged into the copy the server uses, under {parents.Count} parents: {string.Join(", ", parents.Take(10).Select(parent => $"{parent.GetType().Name} {parent.Id}"))}{(parents.Count > 10 ? ", ..." : "")}");
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.ZLogWarning(ex, $"The merge of doubled children failed, the world is loaded as it is");
         }
     }
 

@@ -6,7 +6,7 @@ join, and the tooltips of the modules show the real numbers of the server.
 
 ## How well this has been tested
 
-- **Tested by hand in the game by the author:** the gunner station, the navigator's hologram with marks, routes and the full rotation of the map, the helm map and its buttons, the engineer's PDA screen, the scout drone of MRE 1.9.0.6 (collisions, loading it and the fly screen, docking; the launch-and-expire drone of 1.9.0.7 is not yet played), the Seamoth rider bar, the quick slots 5 to 8, the tow hook, and the Seamoth afterburner (the power boost module).
+- **Tested by hand in the game by the author:** the gunner station, the navigator's hologram with marks, routes and the full rotation of the map, the helm map and its buttons, the engineer's PDA screen, the scout drone of MRE 1.9.0.6 (collisions, loading it and the fly screen, docking; the launch-and-expire drone of 1.9.0.9 is not yet played), the Seamoth rider bar, the quick slots 5 to 8, the tow hook, and the Seamoth afterburner (the power boost module).
 - **Checked in a live run in a survival world:** the solar plus at the Cyclops helm by day and by night, power sharing to a Seamoth, and the engineer's fire and breach marks.
 - **Not checked in the game:** solar charging at depth. The rest of this page has unit tests and has been played less, or not at all; the sections say so where they know it.
 
@@ -366,7 +366,7 @@ The log lines, all `[VehicleUpgrades] <station>: ...`: `mouse button N pressed, 
 ### Cyclops Drone Bay and Scout Drone (feature group 3, station 4)
 
 A passive Cyclops module (**Cyclops Drone Bay**) from the Cyclops Fabricator. With it in the upgrade console, the vehicle bay terminal launches **Scout Drones**: small, disposable camera drones for a quick look where
-the Cyclops' own cameras cannot reach. A drone is no item and cannot be crafted, docked or picked up (MRE 1.9.0.7; until 1.9.0.6 it was a craftable item that lived in a dock on the hull, which pushed the Cyclops
+the Cyclops' own cameras cannot reach. A drone is no item and cannot be crafted, docked or picked up (MRE 1.9.0.9; until 1.9.0.6 it was a craftable item that lived in a dock on the hull, which pushed the Cyclops
 sideways, and it carried a zapper, which is gone).
 
 * **Launching.** The left screen of the vehicle bay terminal (the one with the wave graphic, `DroneTerminalScreen`) shows the bay's state ("ready", "drone out, 74 s", "next drone in 41 s"), who flies the drone, and

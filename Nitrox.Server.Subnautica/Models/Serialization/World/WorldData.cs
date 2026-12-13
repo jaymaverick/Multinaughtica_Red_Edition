@@ -16,6 +16,11 @@ internal class WorldData
     /// </summary>
     public int RepairVersion { get; set; }
 
+    /// <summary>
+    ///     The discs of the Pathfinder Tools that are out (docs/coop/PATHFINDER.md), each tool's in the order they were thrown. A world saved before MRE 1.9.0.10 has none; an older server ignores the property.
+    /// </summary>
+    public List<PathfinderDiscData>? PathfinderDiscs { get; set; } = [];
+
     public bool IsValid()
     {
         return ParsedBatchCells != null &&

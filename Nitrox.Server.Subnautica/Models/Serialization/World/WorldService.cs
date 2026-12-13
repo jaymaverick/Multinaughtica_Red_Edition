@@ -29,6 +29,7 @@ internal class WorldService : IHostedService
     private readonly ILogger<WorldService> logger;
     private readonly IOptions<SubnauticaServerOptions> options;
     private readonly PdaManager pdaManager;
+    private readonly PathfinderDiscRegistry pathfinderDiscRegistry;
     private readonly PlayerManager playerManager;
 
     private readonly TaskCompletionSource<bool> hasFinishedLoadingTcs = new();
@@ -62,6 +63,7 @@ internal class WorldService : IHostedService
         TimeService timeService,
         PdaManager pdaManager,
         EscapePodManager escapePodManager,
+        PathfinderDiscRegistry pathfinderDiscRegistry,
         SaveService saveService,
         IProgressReporter progressReporter,
         IOptions<ServerStartOptions> startOptions,
@@ -78,6 +80,7 @@ internal class WorldService : IHostedService
         this.timeService = timeService;
         this.pdaManager = pdaManager;
         this.escapePodManager = escapePodManager;
+        this.pathfinderDiscRegistry = pathfinderDiscRegistry;
         this.saveService = saveService;
         this.progressReporter = progressReporter;
         this.startOptions = startOptions;
@@ -111,7 +114,8 @@ internal class WorldService : IHostedService
             {
                 ParsedBatchCells = batchEntitySpawner.SerializableParsedBatches,
                 GameData = GameData.From(pdaManager, storyManager.StoryGoalData, storyScheduler, storyManager, timeService),
-                RepairVersion = repairVersion
+                RepairVersion = repairVersion,
+                PathfinderDiscs = pathfinderDiscRegistry.ToSaveData()
             },
             PlayerData = PlayerData.From(playerManager.GetAllPlayers()),
             GlobalRootData = GlobalRootData.From(worldEntityManager.GetPersistentGlobalRootEntities()),
@@ -392,6 +396,13 @@ internal class WorldService : IHostedService
                 playerManager.AddSavedPlayer(player);
             }
             batchEntitySpawner.SerializableParsedBatches = pWorldData.WorldData.ParsedBatchCells;
+            // The discs of the Pathfinder Tools (docs/coop/PATHFINDER.md); those of a tool that is not in the world any more are dropped
+            int discs = pathfinderDiscRegistry.Load(pWorldData.WorldData.PathfinderDiscs,
+                                                    reelId => entityRegistry.TryGetEntityById(reelId, out Entity? reel) && PathfinderDiscRules.IsPathfinder(reel.TechType?.Name));
+            if (discs > 0)
+            {
+                logger.ZLogInformation($"[Pathfinder] {discs} discs of {pWorldData.WorldData.PathfinderDiscs?.Count ?? 0} saved are out in the world");
+            }
             // Pda
             pdaManager.PdaState = pWorldData.WorldData.GameData.PDAState;
             // Story progression

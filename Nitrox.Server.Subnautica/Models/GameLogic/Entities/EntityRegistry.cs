@@ -439,6 +439,8 @@ namespace Nitrox.Server.Subnautica.Models.GameLogic.Entities
 
                 if (parent.HasValue)
                 {
+                    // A parent lists one object per id: a stale listing under this id (a copy that was replaced) leaves, the same object is not listed twice
+                    parent.Value.ChildEntities.RemoveAll(child => child.Id.Equals(entity.Id));
                     parent.Value.ChildEntities.Add(entity);
                 }
             }

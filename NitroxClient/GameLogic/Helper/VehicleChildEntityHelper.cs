@@ -44,21 +44,33 @@ public static class VehicleChildEntityHelper
 
         if (relativePathName.Length > 0)
         {
-            // generate PathBasedChildEntities for gameObjects under the main vehicle.
+            // generate one PathBasedChildEntity for a game object under the main vehicle that has an applicable mono. One per game object, not per mono: a part with two of them
+            // (8 parts of a Cyclops) was listed twice under the same id, and the server and the save kept both copies (1.9.0.8)
+            bool hasInteractiveMono = false;
+            BatterySource batterySource = null;
             foreach (MonoBehaviour mono in current.GetComponents<MonoBehaviour>())
             {
                 // We don't to accidentally tag this game object unless we know it has an applicable mono
-                if (interactiveChildTypes.Contains(mono.GetType()))
+                if (mono && interactiveChildTypes.Contains(mono.GetType()))
                 {
-                    NitroxId id = NitroxEntity.GetIdOrGenerateNew(mono.gameObject);
-
-                    PathBasedChildEntity pathBasedChildEntity = new(relativePathName, id, null, null, vehicleId, new());
-                    toPopulate.Add(pathBasedChildEntity);
-
-                    if (mono is BatterySource batterySource) // cyclops has a battery source as a deeply-nested child
+                    hasInteractiveMono = true;
+                    if (mono is BatterySource source && !batterySource)
                     {
-                        BatteryChildEntityHelper.PopulateInstalledBattery(batterySource, pathBasedChildEntity.ChildEntities, id);
+                        batterySource = source;
                     }
+                }
+            }
+
+            if (hasInteractiveMono)
+            {
+                NitroxId id = NitroxEntity.GetIdOrGenerateNew(current);
+
+                PathBasedChildEntity pathBasedChildEntity = new(relativePathName, id, null, null, vehicleId, new());
+                toPopulate.Add(pathBasedChildEntity);
+
+                if (batterySource) // cyclops has a battery source as a deeply-nested child
+                {
+                    BatteryChildEntityHelper.PopulateInstalledBattery(batterySource, pathBasedChildEntity.ChildEntities, id);
                 }
             }
         }

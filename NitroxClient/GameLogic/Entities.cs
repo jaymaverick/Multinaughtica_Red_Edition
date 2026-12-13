@@ -415,6 +415,21 @@ namespace NitroxClient.GameLogic
         }
 
         /// <summary>
+        /// A world entity of <paramref name="cell" /> was not spawned because the cell was not awake. If the cell is still listed as loaded its next wake would not ask the
+        /// server for it, and the entity would stay missing (Lifepod 4, 2026-12-13): the cell is then forgotten, so that it is asked for again (<see cref="SkippedSpawnRules" />).
+        /// </summary>
+        /// <returns>True if the cell was forgotten</returns>
+        internal bool AskAgainForSkippedCell(AbsoluteEntityCell cell, string cellState)
+        {
+            if (!SkippedSpawnRules.MustAskAgain(cellState, terrain.IsCellListedAsLoaded(cell)))
+            {
+                return false;
+            }
+
+            return terrain.ForgetLoadedCell(cell);
+        }
+
+        /// <summary>
         /// The cell went to sleep. The server sends everything in it again the next time it loads, so the entities of it that waited for a parent are outdated.
         /// </summary>
         public void ForgetPendingEntitiesOfCell(AbsoluteEntityCell cell)

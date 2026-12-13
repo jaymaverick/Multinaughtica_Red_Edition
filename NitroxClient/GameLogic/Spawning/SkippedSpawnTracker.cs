@@ -13,6 +13,7 @@ namespace NitroxClient.GameLogic.Spawning;
 /// What does find a cell not awake is an answer that took longer than the player staying near the cell: the cell went to sleep (and may be queued to wake again) and the
 /// server answers the next load of it with the whole cell again, which supersedes anything that was held.
 /// The counts by cell state settle whether the first case ever happens: <c>InAwakeAsync</c> (and <c>InAwakeAsyncToSleep</c>, the same with a sleep queued) should stay at zero.
+/// A cell that is not awake but still listed as loaded is the exception: its next wake would not ask the server again, see <see cref="SkippedSpawnRules"/>.
 /// </remarks>
 internal sealed class SkippedSpawnTracker
 {

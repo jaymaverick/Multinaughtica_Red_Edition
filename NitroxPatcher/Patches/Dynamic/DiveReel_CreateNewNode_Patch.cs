@@ -19,11 +19,13 @@ public sealed partial class DiveReel_CreateNewNode_Patch : NitroxPatch, IDynamic
         {
             return;
         }
-        GameObject node = __instance.nodes[__instance.nodes.Count - 1];
-        if (!node || !__instance.TryGetIdOrWarn(out NitroxId reelId))
+        // The tool keeps its discs as DiveReelNode components
+        DiveReelNode lastNode = __instance.nodes[__instance.nodes.Count - 1];
+        if (!lastNode || !__instance.TryGetIdOrWarn(out NitroxId reelId))
         {
             return;
         }
+        GameObject node = lastNode.gameObject;
         PathfinderDiscs.OnLocalThrow(__instance, reelId, node, createPos, isFirst, MainCamera.camera.transform.forward);
     }
 }

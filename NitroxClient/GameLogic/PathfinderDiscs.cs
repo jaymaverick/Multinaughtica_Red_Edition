@@ -105,7 +105,7 @@ public static class PathfinderDiscs
                 // Copies that the tool had not taken over yet (it was thrown with in the frame it was drawn): they are the tool's from now on, and the new disc comes after them
                 GameObject previous = discs.Discs[discs.Discs.Count - 1].Node;
                 Adopt(reel, reelId, discs);
-                reel.nodes.Add(node);
+                reel.nodes.Add(node.GetComponent<DiveReelNode>());
                 reel.nodePositions.Add(createPos);
                 reel.lastNodeTransform = node.transform;
                 reel.lastNodePos = createPos;
@@ -158,7 +158,7 @@ public static class PathfinderDiscs
             int i = 0;
             foreach (Disc disc in discs.Discs)
             {
-                if (disc.Node && !reel.nodes.Contains(disc.Node))
+                if (disc.Node && !reel.nodes.Contains(disc.Node.GetComponent<DiveReelNode>()))
                 {
                     DestroyNode(disc.Node, i * 0.2f);
                 }
@@ -209,7 +209,7 @@ public static class PathfinderDiscs
         discs.Discs.RemoveAll(disc => !disc.Node);
         foreach (Disc disc in discs.Discs)
         {
-            reel.nodes.Add(disc.Node);
+            reel.nodes.Add(disc.Node.GetComponent<DiveReelNode>());
             reel.nodePositions.Add(disc.Position);
             reel.lastNodeTransform = disc.Node.transform;
             reel.lastNodePos = disc.Position;

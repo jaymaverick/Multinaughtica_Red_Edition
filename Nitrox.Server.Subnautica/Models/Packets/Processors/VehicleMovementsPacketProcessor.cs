@@ -8,7 +8,7 @@ using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class VehicleMovementsPacketProcessor(EntityRegistry entityRegistry, SimulationOwnershipData simulationOwnershipData, SeamothRiderArbiter seamothRiderArbiter, PlayerManager playerManager, WorldEntityManager worldEntityManager, CyclopsDroneArbiter cyclopsDroneArbiter, ILogger<VehicleMovementsPacketProcessor> logger)
+internal sealed class VehicleMovementsPacketProcessor(EntityRegistry entityRegistry, SimulationOwnershipData simulationOwnershipData, SeamothRiderArbiter seamothRiderArbiter, PlayerManager playerManager, ILogger<VehicleMovementsPacketProcessor> logger)
     : IAuthPacketProcessor<VehicleMovements>
 {
     private static readonly NitroxVector3 CyclopsSteeringWheelRelativePosition = new(-0.05f, 0.97f, -23.54f);
@@ -17,8 +17,6 @@ internal sealed class VehicleMovementsPacketProcessor(EntityRegistry entityRegis
     private readonly SimulationOwnershipData simulationOwnershipData = simulationOwnershipData;
     private readonly SeamothRiderArbiter seamothRiderArbiter = seamothRiderArbiter;
     private readonly PlayerManager playerManager = playerManager;
-    private readonly WorldEntityManager worldEntityManager = worldEntityManager;
-    private readonly CyclopsDroneArbiter cyclopsDroneArbiter = cyclopsDroneArbiter;
     private readonly ILogger<VehicleMovementsPacketProcessor> logger = logger;
 
     public async Task Process(AuthProcessorContext context, VehicleMovements packet)
@@ -36,12 +34,6 @@ internal sealed class VehicleMovementsPacketProcessor(EntityRegistry entityRegis
             {
                 worldEntity.Transform.Position = movementData.Position;
                 worldEntity.Transform.Rotation = movementData.Rotation;
-
-                // A Scout Drone in the dock of a Cyclops rides with it, and nobody reports the drone's position while it sits there: it is placed with its Cyclops (the cells it is loaded in, and where a save keeps it)
-                if (cyclopsDroneArbiter.TryGetDockedDrone(movementData.Id, out NitroxId dockedDrone))
-                {
-                    worldEntityManager.TryUpdateEntityPosition(dockedDrone, movementData.Position, movementData.Rotation, out _, out _);
-                }
 
                 // A rider of the Seamoth's rider bar sends no movement of its own while it holds on: its place on the server is the Seamoth's (the creatures, the bases and a save use it)
                 if (simulationOwnershipData.GetPlayerForLock(movementData.Id) == context.Sender && seamothRiderArbiter.TryGetRider(movementData.Id, out SessionId riderSession) &&

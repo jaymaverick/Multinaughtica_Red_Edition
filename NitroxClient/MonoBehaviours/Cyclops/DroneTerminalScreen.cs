@@ -9,9 +9,8 @@ namespace NitroxClient.MonoBehaviours.Cyclops;
 /// The Scout Drone's place on the Cyclops: the LEFT screen of the vehicle bay terminal (the terminal in the docking bay that shows the docked Seamoth or Prawn Suit, <c>CyclopsVehicleStorageTerminalManager</c>),
 /// the one with the wave graphic, which the game uses for nothing (the play-test of coop.12 asked for the drone to be used from there, and the panel on the engine is gone). It is drawn on the canvas of the
 /// terminal's centre screen, which is wide enough for the centre screen only: the left screen is 712 canvas units to its left (read from the Cyclops scene, the canvas is 760 units wide and a unit is 0.9 mm),
-/// so it works with the game's own pointer pipeline (the canvas's <c>uGUI_GraphicRaycaster</c> takes any graphic of it, inside its rectangle or not). It shows what the bay holds and who flies it, a small round
-/// bubble in the look of the one on the centre screen that loads a Scout Drone from the inventory into the bay (empty while the bay is, the drone's icon while it holds one), and a second bubble that flies it. The
-/// bubbles are copies of the centre screen's module bubble with the game's scripts removed (<see cref="CyclopsPanelButtons.PanelButton" />), the text lines copies of its health text. Everything is made defensively:
+/// so it works with the game's own pointer pipeline (the canvas's <c>uGUI_GraphicRaycaster</c> takes any graphic of it, inside its rectangle or not). It shows the state of the drone bay (ready, the drone that
+/// flies and its time, the cooldown) and who flies the drone, and one round bubble in the look of the one on the centre screen that launches a drone. The bubble is a copy of the centre screen's module bubble with the game's scripts removed (<see cref="CyclopsPanelButtons.PanelButton" />), the text lines copies of its health text. Everything is made defensively:
 /// when the terminal does not look as expected nothing is added and the log says so once.
 /// </summary>
 public sealed class DroneTerminalScreen
@@ -22,21 +21,17 @@ public sealed class DroneTerminalScreen
     private static readonly Vector2 LeftCenter = new(-712f, 0f);
 
     private const float BUBBLE_SCALE = 1.5f;
-    private const float BUBBLE_SPACING = 175f;
 
     private readonly RectTransform group;
-    private readonly CyclopsPanelButtons.PanelButton loadBubble;
-    private readonly CyclopsPanelButtons.PanelButton flyBubble;
+    private readonly CyclopsPanelButtons.PanelButton launchBubble;
     private readonly TMP_Text stateLine;
     private readonly TMP_Text pilotLine;
-    private Sprite droneSprite;
     private static Sprite playSprite;
 
-    private DroneTerminalScreen(RectTransform group, CyclopsPanelButtons.PanelButton loadBubble, CyclopsPanelButtons.PanelButton flyBubble, TMP_Text stateLine, TMP_Text pilotLine)
+    private DroneTerminalScreen(RectTransform group, CyclopsPanelButtons.PanelButton launchBubble, TMP_Text stateLine, TMP_Text pilotLine)
     {
         this.group = group;
-        this.loadBubble = loadBubble;
-        this.flyBubble = flyBubble;
+        this.launchBubble = launchBubble;
         this.stateLine = stateLine;
         this.pilotLine = pilotLine;
     }
@@ -44,7 +39,7 @@ public sealed class DroneTerminalScreen
     public bool Exists => group;
 
     /// <summary>Builds the left screen on the terminal of this Cyclops; null (with the reason in the log) when the terminal is not as expected.</summary>
-    public static DroneTerminalScreen TryBuild(SubRoot cyclops, string cyclopsName, Action onLoad, Action onFly)
+    public static DroneTerminalScreen TryBuild(SubRoot cyclops, string cyclopsName, Action onLaunch)
     {
         try
         {
@@ -72,18 +67,16 @@ public sealed class DroneTerminalScreen
             TMP_Text heading = MakeText(manager.healthText, groupRect, "Heading", "SCOUT DRONE", 30f, new Vector2(65f, 112f), 360f);
             TMP_Text stateLine = MakeText(manager.healthText, groupRect, "State", string.Empty, 25f, new Vector2(65f, 75f), 380f);
             TMP_Text pilotLine = MakeText(manager.healthText, groupRect, "Pilot", string.Empty, 24f, new Vector2(0f, -190f), 420f);
-            TMP_Text loadLabel = MakeText(manager.healthText, groupRect, "LoadLabel", "LOAD", 26f, new Vector2(-BUBBLE_SPACING / 2f, -135f), 200f);
-            TMP_Text flyLabel = MakeText(manager.healthText, groupRect, "FlyLabel", "FLY", 26f, new Vector2(BUBBLE_SPACING / 2f, -135f), 200f);
-            if (!heading || !stateLine || !pilotLine || !loadLabel || !flyLabel)
+            TMP_Text launchLabel = MakeText(manager.healthText, groupRect, "LaunchLabel", "LAUNCH", 26f, new Vector2(0f, -135f), 200f);
+            if (!heading || !stateLine || !pilotLine || !launchLabel)
             {
                 UnityEngine.Object.Destroy(groupObject);
                 Log.Warn($"[VehicleUpgrades] drone terminal: {cyclopsName}: the terminal's text could not be copied: the drone has no screen");
                 return null;
             }
 
-            CyclopsPanelButtons.PanelButton loadBubble = MakeBubble((RectTransform)moduleBubble, groupRect, "LoadBubble", null, new Vector2(-BUBBLE_SPACING / 2f, -25f), onLoad);
-            CyclopsPanelButtons.PanelButton flyBubble = MakeBubble((RectTransform)moduleBubble, groupRect, "FlyBubble", PlaySprite(), new Vector2(BUBBLE_SPACING / 2f, -25f), onFly);
-            if (loadBubble == null || flyBubble == null)
+            CyclopsPanelButtons.PanelButton launchBubble = MakeBubble((RectTransform)moduleBubble, groupRect, "LaunchBubble", PlaySprite(), new Vector2(0f, -25f), onLaunch);
+            if (launchBubble == null)
             {
                 UnityEngine.Object.Destroy(groupObject);
                 Log.Warn($"[VehicleUpgrades] drone terminal: {cyclopsName}: the terminal's bubble could not be copied: the drone has no screen");
@@ -91,7 +84,7 @@ public sealed class DroneTerminalScreen
             }
 
             Log.Info($"[VehicleUpgrades] drone terminal: {cyclopsName}: the Scout Drone's screen is on the left of the vehicle bay terminal (canvas {canvasRect.rect.width:F0} x {canvasRect.rect.height:F0}, scale {canvasRect.lossyScale.x:F5}, at {LeftCenter})");
-            return new DroneTerminalScreen(groupRect, loadBubble, flyBubble, stateLine, pilotLine);
+            return new DroneTerminalScreen(groupRect, launchBubble, stateLine, pilotLine);
         }
         catch (Exception exception)
         {
@@ -160,7 +153,7 @@ public sealed class DroneTerminalScreen
         return space != null && (space.StartsWith("UnityEngine.UI", StringComparison.Ordinal) || space.StartsWith("UnityEngine.EventSystems", StringComparison.Ordinal) || space.StartsWith("TMPro", StringComparison.Ordinal));
     }
 
-    /// <summary>A small white triangle that points right (the picture of the fly bubble), made once.</summary>
+    /// <summary>A small white triangle that points right (the picture of the launch bubble), made once.</summary>
     private static Sprite PlaySprite()
     {
         if (playSprite)
@@ -198,11 +191,8 @@ public sealed class DroneTerminalScreen
         }
     }
 
-    /// <summary>
-    /// What the screen shows now: the line about the bay ("docked, 96 percent", "drone out", "bay empty"), who flies it, whether the bay holds a drone (the load bubble shows its icon, or is empty), whether it can be
-    /// flown now, and the texts of the pointer over each bubble.
-    /// </summary>
-    public void Show(string state, string pilot, bool loaded, bool canFly, string loadHover, string loadHint, string flyHover, string flyHint)
+    /// <summary>What the screen shows now: the line about the bay ("ready", "drone out, 74 s", "next drone in 41 s"), who flies the drone, whether a launch can be asked for now, and the texts of the pointer over the bubble.</summary>
+    public void Show(string state, string pilot, bool canLaunch, string hover, string hint)
     {
         if (!group)
         {
@@ -210,18 +200,9 @@ public sealed class DroneTerminalScreen
         }
         stateLine.text = state.ToUpperInvariant();
         pilotLine.text = string.IsNullOrEmpty(pilot) ? string.Empty : $"PILOT: {pilot.ToUpperInvariant()}";
-        if (!droneSprite)
-        {
-            droneSprite = SpriteManager.Get(NitroxClient.GameLogic.VehicleUpgrades.DroneStation.DroneTech);
-        }
-        loadBubble.SetIcon(droneSprite);
-        loadBubble.SetIconShown(loaded && droneSprite);
-        loadBubble.SetLit(loaded);
-        loadBubble.HoverText = loadHover;
-        loadBubble.HoverHint = loadHint;
-        flyBubble.SetLit(canFly);
-        flyBubble.HoverText = flyHover;
-        flyBubble.HoverHint = flyHint;
+        launchBubble.SetLit(canLaunch);
+        launchBubble.HoverText = hover;
+        launchBubble.HoverHint = hint;
     }
 
     public void Destroy()

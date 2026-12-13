@@ -5,7 +5,7 @@ using NitroxClient.GameLogic.Drone;
 namespace NitroxClient.Communication.Packets.Processors;
 
 /// <summary>
-/// The server says who sits at the drone console of a Cyclops, or refuses this client's request (<see cref="DroneSeats.OnPacket" />).
+/// The server says who flies the Scout Drone of a Cyclops and for how long, when it ended and the cooldown, refuses this client's launch, or asks this client (the Cyclops' simulator) to pay a launch (<see cref="DroneSeats.OnPacket" />).
 /// </summary>
 internal sealed class CyclopsDroneSeatProcessor : IClientPacketProcessor<CyclopsDroneSeat>
 {

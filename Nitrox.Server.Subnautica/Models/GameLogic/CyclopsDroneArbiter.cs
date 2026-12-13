@@ -3,24 +3,35 @@ using System.Linq;
 using Nitrox.Model.Core;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
-using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using Nitrox.Server.Subnautica.Models.AppEvents;
-using Nitrox.Server.Subnautica.Models.GameLogic.Entities;
 using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.GameLogic;
 
 /// <summary>
-///     The drone bays of the Cyclopses (feature group 3, station 4): which player flies the scout drone of which Cyclops, and which drone each bay holds and whether it is in the dock. One operator per Cyclops, the first
-///     request wins, and a player sits at one drone console at a time; the server tells everybody (<see cref="CyclopsDroneSeat" />) and ends a seat when the operator leaves the console, leaves the Cyclops, dies,
-///     disconnects, when the Cyclops is destroyed and when the drone is. The bay (the drone it holds and whether that one is docked) is kept here too and told to everybody with
-///     <see cref="CyclopsDroneState" />, because the dock is on the hull and every client has to put the drone there the same way. Kept in memory only, nothing here is saved.
+///     The Scout Drones of the Cyclopses (feature group 3, station 4): which player flies the drone of which Cyclops, until when, and how long each Cyclops waits before its next launch. One drone per Cyclops, the
+///     first request wins, and a player flies one drone at a time. A launch is first <see cref="Phase.Paying" /> (the simulator of the Cyclops pays the energy) and then <see cref="Phase.Flying" /> until its time is up.
+///     The drone itself is no entity: every client puts a copy of it in its world when it is told of the launch (<see cref="CyclopsDroneSeat" />) and moves it by the pilot's <see cref="CyclopsDronePose" />.
+///     Kept in memory only, nothing here is saved (a drone does not outlive a restart, and neither does a cooldown).
 /// </summary>
 /// <remarks>The seats are kept by session, by value (never by <see cref="Player" />, who may have reconnected under another session). Every method that ends a seat returns it, and the caller broadcasts it.</remarks>
 internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISessionCleaner
 {
-    internal readonly record struct Seat(NitroxId CyclopsId, SessionId Session, string Name);
+    internal enum Phase
+    {
+        /// <summary>The launch was asked for and the simulator was asked to pay it; no drone flies yet.</summary>
+        Paying,
+
+        /// <summary>The drone flies until <see cref="Seat.EndsAt" />.</summary>
+        Flying
+    }
+
+    /// <summary>
+    ///     A launch. <see cref="Since" /> is when the payment was asked for (or when the drone took off), <see cref="EndsAt" /> when its time is up (flying only), <see cref="CooldownMilliseconds" /> the cooldown that
+    ///     starts when it ends (it was set when the drone took off, so a change of the settings meanwhile does not change it), <see cref="Simulator" /> the client that was asked to pay.
+    /// </summary>
+    internal readonly record struct Seat(NitroxId CyclopsId, SessionId Session, string Name, Phase Phase, long Since, long EndsAt, long CooldownMilliseconds, SessionId Simulator);
 
     internal enum SitResult
     {
@@ -28,24 +39,18 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         AlreadySeated,
         Occupied,
         SeatedElsewhere,
-        NotAPlayer
-    }
-
-    /// <summary>What a bay holds.</summary>
-    private sealed class Bay
-    {
-        public NitroxId DroneId;
-        public bool Docked;
+        NotAPlayer,
+        CoolingDown
     }
 
     private readonly IPacketSender packetSender = packetSender;
     private readonly Lock gate = new();
     private readonly Dictionary<NitroxId, Seat> seatByCyclops = [];
     private readonly Dictionary<SessionId, NitroxId> cyclopsBySession = [];
-    private readonly Dictionary<NitroxId, Bay> bays = [];
-    private readonly Dictionary<NitroxId, long> lastZap = [];
-    private readonly Lock restoreGate = new();
-    private bool restored;
+    private readonly Dictionary<NitroxId, long> cooldownUntil = [];
+
+    /// <summary>The clock of the flights, the payments and the cooldowns, in milliseconds; a test sets its own.</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
 
     public int Count
     {
@@ -58,17 +63,20 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         }
     }
 
-    // ---- the seats
+    // ---- the launches
 
     /// <summary>
-    ///     The first request for a free console wins. The same player asking again for the console they have is fine (<see cref="SitResult.AlreadySeated" />); a console with another operator is
-    ///     <see cref="SitResult.Occupied" /> (<paramref name="holder" /> is the operator); a player who sits at the console of another Cyclops is <see cref="SitResult.SeatedElsewhere" />.
+    ///     The first request for a Cyclops whose drone is free and not cooling down wins: the seat is <see cref="Phase.Paying" /> until <see cref="ConfirmPaid" />. The same player asking again for the launch they have is
+    ///     <see cref="SitResult.AlreadySeated" />; a Cyclops whose drone another player flies is <see cref="SitResult.Occupied" /> (<paramref name="holder" /> is the pilot); a player who flies the drone of another Cyclops is
+    ///     <see cref="SitResult.SeatedElsewhere" />; a Cyclops that waits for its cooldown is <see cref="SitResult.CoolingDown" /> (<paramref name="cooldownLeft" /> is what is left of it, seconds).
     /// </summary>
-    public SitResult TrySit(NitroxId cyclopsId, SessionId session, string name, out Seat holder)
+    public SitResult TrySit(NitroxId cyclopsId, SessionId session, string name, out Seat holder, out float cooldownLeft, SessionId simulator = default)
     {
+        long now = Clock();
         lock (gate)
         {
             holder = default;
+            cooldownLeft = 0f;
             if (!session.IsPlayer)
             {
                 return SitResult.NotAPlayer;
@@ -82,34 +90,93 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
             {
                 return SitResult.SeatedElsewhere;
             }
-            holder = new Seat(cyclopsId, session, name ?? string.Empty);
+            if (cooldownUntil.TryGetValue(cyclopsId, out long until))
+            {
+                if (until > now)
+                {
+                    cooldownLeft = ScoutDroneRules.SecondsLeft(until, now);
+                    return SitResult.CoolingDown;
+                }
+                cooldownUntil.Remove(cyclopsId);
+            }
+            holder = new Seat(cyclopsId, session, name ?? string.Empty, Phase.Paying, now, 0L, 0L, simulator);
             seatByCyclops[cyclopsId] = holder;
             cyclopsBySession[session] = cyclopsId;
             return SitResult.Seated;
         }
     }
 
-    /// <summary>The operator leaves the console. Only the operator of that Cyclops can.</summary>
-    public bool Leave(NitroxId cyclopsId, SessionId session)
+    /// <inheritdoc cref="TrySit(NitroxId, SessionId, string, out Seat, out float, SessionId)" />
+    public SitResult TrySit(NitroxId cyclopsId, SessionId session, string name, out Seat holder)
+    {
+        return TrySit(cyclopsId, session, name, out holder, out _);
+    }
+
+    /// <summary>
+    ///     The simulator <paramref name="simulator" /> paid the launch of <paramref name="pilot" />: the drone flies for <paramref name="lifetimeMilliseconds" /> from now and the cooldown that follows it is
+    ///     <paramref name="cooldownMilliseconds" />. False when there is no such launch waiting for that simulator (it ended meanwhile, it was paid already, the answer is from somebody else or too late).
+    /// </summary>
+    public bool ConfirmPaid(NitroxId cyclopsId, SessionId pilot, SessionId simulator, long lifetimeMilliseconds, long cooldownMilliseconds, out Seat flying)
+    {
+        long now = Clock();
+        lock (gate)
+        {
+            flying = default;
+            if (!seatByCyclops.TryGetValue(cyclopsId, out Seat seat) || seat.Session != pilot || seat.Phase != Phase.Paying || seat.Simulator != simulator ||
+                now - seat.Since > ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS)
+            {
+                return false;
+            }
+            flying = seat with { Phase = Phase.Flying, Since = now, EndsAt = now + Math.Max(1000L, lifetimeMilliseconds), CooldownMilliseconds = Math.Max(0L, cooldownMilliseconds) };
+            seatByCyclops[cyclopsId] = flying;
+            return true;
+        }
+    }
+
+    /// <summary>The launch of this pilot was not paid (no power, no module, the simulator could not): the seat is given up and no cooldown starts. False when there is no such launch waiting.</summary>
+    public bool CancelPayment(NitroxId cyclopsId, SessionId pilot, SessionId simulator)
+    {
+        lock (gate)
+        {
+            if (!seatByCyclops.TryGetValue(cyclopsId, out Seat seat) || seat.Session != pilot || seat.Phase != Phase.Paying || seat.Simulator != simulator)
+            {
+                return false;
+            }
+            Remove(seat, Clock());
+            return true;
+        }
+    }
+
+    /// <summary>The pilot leaves the console (or their drone's time is up): the drone is gone. Only the pilot of that Cyclops can. The seat that ended, if there was one.</summary>
+    public IReadOnlyList<Seat> Leave(NitroxId cyclopsId, SessionId session)
     {
         lock (gate)
         {
             if (seatByCyclops.TryGetValue(cyclopsId, out Seat seat) && seat.Session == session)
             {
-                seatByCyclops.Remove(cyclopsId);
-                cyclopsBySession.Remove(session);
-                return true;
+                return [Remove(seat, Clock())];
             }
-            return false;
+            return [];
         }
     }
 
-    /// <summary>Whether this session is the operator of that Cyclops.</summary>
+    /// <summary>Whether this session flies (or is launching) the drone of that Cyclops.</summary>
     public bool IsOperator(SessionId session, NitroxId cyclopsId)
     {
         lock (gate)
         {
             return cyclopsBySession.TryGetValue(session, out NitroxId seated) && seated.Equals(cyclopsId);
+        }
+    }
+
+    /// <summary>Whether this session flies the drone of that Cyclops now (paid, and its time not over): only then is a pose of it passed on.</summary>
+    public bool IsFlying(SessionId session, NitroxId cyclopsId)
+    {
+        long now = Clock();
+        lock (gate)
+        {
+            return cyclopsBySession.TryGetValue(session, out NitroxId seated) && seated.Equals(cyclopsId) && seatByCyclops.TryGetValue(cyclopsId, out Seat seat) && seat.Phase == Phase.Flying &&
+                   !ScoutDroneRules.IsOverdue(seat.EndsAt, now);
         }
     }
 
@@ -129,7 +196,17 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         }
     }
 
-    /// <summary>This player is done as an operator, whatever the reason (disconnected, died): the seat, if they had one, is over.</summary>
+    /// <summary>Seconds left of the cooldown of that Cyclops (0 when it may launch).</summary>
+    public float CooldownLeft(NitroxId cyclopsId)
+    {
+        long now = Clock();
+        lock (gate)
+        {
+            return cooldownUntil.TryGetValue(cyclopsId, out long until) ? ScoutDroneRules.SecondsLeft(until, now) : 0f;
+        }
+    }
+
+    /// <summary>This player is done as a pilot, whatever the reason (disconnected, died): the drone, if they had one, is gone.</summary>
     public IReadOnlyList<Seat> ReleaseSession(SessionId session)
     {
         lock (gate)
@@ -138,19 +215,16 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
             {
                 return [];
             }
-            seatByCyclops.Remove(cyclopsId);
-            cyclopsBySession.Remove(session);
-            return [seat];
+            return [Remove(seat, Clock())];
         }
     }
 
-    /// <summary>The Cyclops was destroyed (it is a wreck, or gone): its seat is over and its bay is forgotten (the drone is a loose item of the world now).</summary>
+    /// <summary>The Cyclops was destroyed (it is a wreck, or gone): its drone is gone and its cooldown is forgotten.</summary>
     public IReadOnlyList<Seat> CyclopsGone(NitroxId cyclopsId)
     {
         lock (gate)
         {
-            bays.Remove(cyclopsId);
-            lastZap.Remove(cyclopsId);
+            cooldownUntil.Remove(cyclopsId);
             if (!seatByCyclops.TryGetValue(cyclopsId, out Seat seat))
             {
                 return [];
@@ -161,7 +235,7 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         }
     }
 
-    /// <summary>The player changed the sub root they are in: an operator who is no longer in their Cyclops does not sit at its console any more.</summary>
+    /// <summary>The player changed the sub root they are in: a pilot who is no longer in their Cyclops loses the drone.</summary>
     public IReadOnlyList<Seat> PlayerMoved(SessionId session, Optional<NitroxId> nowIn)
     {
         lock (gate)
@@ -178,218 +252,74 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
             {
                 return [];
             }
-            seatByCyclops.Remove(cyclopsId);
-            cyclopsBySession.Remove(session);
-            return [seat];
-        }
-    }
-
-    // ---- the bays
-
-    /// <summary>What the bay of that Cyclops holds: false when it holds nothing.</summary>
-    public bool TryGetDrone(NitroxId cyclopsId, out NitroxId droneId, out bool docked)
-    {
-        lock (gate)
-        {
-            if (bays.TryGetValue(cyclopsId, out Bay bay))
-            {
-                droneId = bay.DroneId;
-                docked = bay.Docked;
-                return true;
-            }
-            droneId = null;
-            docked = false;
-            return false;
-        }
-    }
-
-    /// <summary>The drone that sits in the dock of that Cyclops (false when the bay holds none or it is out).</summary>
-    public bool TryGetDockedDrone(NitroxId cyclopsId, out NitroxId droneId)
-    {
-        lock (gate)
-        {
-            if (bays.TryGetValue(cyclopsId, out Bay bay) && bay.Docked)
-            {
-                droneId = bay.DroneId;
-                return true;
-            }
-            droneId = null;
-            return false;
+            return [Remove(seat, Clock())];
         }
     }
 
     /// <summary>
-    ///     Rebuilds the bays from the saved world: what it knows of a bay is the metadata on the drone's entity (<see cref="ScoutDroneMetadata" />, which only the server writes). Runs once (the first call; later
-    ///     calls do nothing), when the first player has joined and every entity is loaded, and a bay that a request built before that is not touched. A drone whose Cyclops is gone (a wreck is not saved) or that
-    ///     is no Scout Drone loses the metadata and is a loose item. Returns the number of bays rebuilt.
+    ///     The launches that are over without anybody saying so: a drone past its time and the grace (<see cref="ScoutDroneRules.IsOverdue" />, the pilot's client froze) and a payment that was never answered
+    ///     (<see cref="ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS" />). They are removed; the caller tells everybody.
     /// </summary>
-    public int RestoreFrom(EntityRegistry entityRegistry)
+    public (IReadOnlyList<Seat> TimedOut, IReadOnlyList<Seat> Unpaid) Sweep()
     {
-        // Held for the whole rebuild: a second player who joins meanwhile waits for it and is told of the bays that were rebuilt
-        lock (restoreGate)
+        long now = Clock();
+        lock (gate)
         {
-            if (restored)
+            if (seatByCyclops.Count == 0)
             {
-                return 0;
+                return ([], []);
             }
-            int rebuilt = 0;
-            foreach (Entity entity in entityRegistry.GetAllEntities())
+            List<Seat> timedOut = [];
+            List<Seat> unpaid = [];
+            foreach (Seat seat in seatByCyclops.Values.ToList())
             {
-                if (entity.Metadata is not ScoutDroneMetadata saved || saved.CyclopsId == null)
+                if (seat.Phase == Phase.Flying && ScoutDroneRules.IsOverdue(seat.EndsAt, now))
                 {
-                    continue;
+                    timedOut.Add(Remove(seat, now));
                 }
-                if (!entityRegistry.TryGetEntityById(saved.CyclopsId, out Entity cyclops) || entity.TechType?.Name != ScoutDroneRules.ITEM_TECH_TYPE_NAME ||
-                    !PowerTransferRules.IsCyclops(cyclops.TechType?.Name ?? string.Empty) || cyclops.Metadata is CyclopsMetadata { IsDestroyed: true })
+                else if (seat.Phase == Phase.Paying && now - seat.Since > ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS)
                 {
-                    entity.Metadata = saved.KnowsNothingButTheBay ? null : saved.WithBay(null, false);
-                    continue;
-                }
-                lock (gate)
-                {
-                    if (bays.ContainsKey(saved.CyclopsId) || bays.Values.Any(other => other.DroneId.Equals(entity.Id)))
-                    {
-                        continue;
-                    }
-                    bays[saved.CyclopsId] = new Bay { DroneId = entity.Id, Docked = saved.Docked };
-                    rebuilt++;
+                    unpaid.Add(Remove(seat, now));
                 }
             }
-            restored = true;
-            return rebuilt;
+            return (timedOut, unpaid);
         }
     }
 
-    /// <summary>
-    ///     Whether this Cyclops may zap now: it did not zap within <paramref name="intervalMilliseconds" /> before <paramref name="nowMilliseconds" /> (the server's clock). If so, now is the time of its last zap. The
-    ///     cooldown is not given back when the zap turns out to be of no use: a refund would let a modified client flood the others for nothing.
-    /// </summary>
-    public bool TryStartZap(NitroxId cyclopsId, long nowMilliseconds, long intervalMilliseconds)
+    /// <summary>The cooldown that starts when this seat ended, seconds (none for a launch that never flew).</summary>
+    public static float CooldownSecondsOf(Seat seat)
     {
-        lock (gate)
+        return seat.Phase == Phase.Flying ? seat.CooldownMilliseconds / 1000f : 0f;
+    }
+
+    /// <summary>Removes the seat (under the lock); a drone that flew starts the cooldown of its Cyclops.</summary>
+    private Seat Remove(Seat seat, long now)
+    {
+        seatByCyclops.Remove(seat.CyclopsId);
+        cyclopsBySession.Remove(seat.Session);
+        if (seat.Phase == Phase.Flying && seat.CooldownMilliseconds > 0)
         {
-            if (lastZap.TryGetValue(cyclopsId, out long last) && nowMilliseconds - last < intervalMilliseconds)
+            cooldownUntil[seat.CyclopsId] = now + seat.CooldownMilliseconds;
+            if (cooldownUntil.Count > 32)
             {
-                return false;
-            }
-            lastZap[cyclopsId] = nowMilliseconds;
-            if (lastZap.Count > 32)
-            {
-                // Cyclopses come and go: forget those whose last zap is old enough not to matter
-                foreach (NitroxId old in lastZap.Where(pair => nowMilliseconds - pair.Value >= Math.Max(intervalMilliseconds, 120000L)).Select(pair => pair.Key).ToList())
+                // Cyclopses come and go: forget the cooldowns that are over
+                foreach (NitroxId over in cooldownUntil.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToList())
                 {
-                    lastZap.Remove(old);
+                    cooldownUntil.Remove(over);
                 }
             }
-            return true;
         }
-    }
-
-    /// <summary>A drone was put into the bay (docked). False when the bay holds a drone already (the bay holds one) or that drone is in another bay.</summary>
-    public bool Load(NitroxId cyclopsId, NitroxId droneId)
-    {
-        lock (gate)
-        {
-            if (bays.ContainsKey(cyclopsId) || bays.Values.Any(other => other.DroneId.Equals(droneId)))
-            {
-                return false;
-            }
-            bays[cyclopsId] = new Bay { DroneId = droneId, Docked = true };
-            return true;
-        }
-    }
-
-    /// <summary>
-    ///     The drone was taken out of the bay for good (picked up). False when the bay does not hold that drone, or when it is out and <paramref name="allowOut" /> is false (a drone that somebody flies is not picked
-    ///     up: the caller says whether it is flown).
-    /// </summary>
-    public bool Unload(NitroxId cyclopsId, NitroxId droneId, bool allowOut = false)
-    {
-        lock (gate)
-        {
-            if (!bays.TryGetValue(cyclopsId, out Bay bay) || !bay.DroneId.Equals(droneId) || (!bay.Docked && !allowOut))
-            {
-                return false;
-            }
-            bays.Remove(cyclopsId);
-            return true;
-        }
-    }
-
-    /// <summary>The seat of that Cyclops ends (its drone left the bay, so there is nothing to fly): the seat that ended, if there was one.</summary>
-    public IReadOnlyList<Seat> EndSeatOf(NitroxId cyclopsId)
-    {
-        lock (gate)
-        {
-            if (!seatByCyclops.TryGetValue(cyclopsId, out Seat seat))
-            {
-                return [];
-            }
-            seatByCyclops.Remove(cyclopsId);
-            cyclopsBySession.Remove(seat.Session);
-            return [seat];
-        }
-    }
-
-    /// <summary>The drone went into the dock or out of it. False when the bay does not hold that drone, or it is in that state already.</summary>
-    public bool SetDocked(NitroxId cyclopsId, NitroxId droneId, bool docked)
-    {
-        lock (gate)
-        {
-            if (!bays.TryGetValue(cyclopsId, out Bay bay) || !bay.DroneId.Equals(droneId) || bay.Docked == docked)
-            {
-                return false;
-            }
-            bay.Docked = docked;
-            return true;
-        }
-    }
-
-    /// <summary>
-    ///     A drone was destroyed (the entity is gone): when a bay held it, the bay is empty and the seat that flew it is over. Returns the Cyclops whose bay it was (null when no bay held it) and the seat that ended.
-    /// </summary>
-    public (NitroxId? CyclopsId, IReadOnlyList<Seat> Ended) DroneGone(NitroxId droneId)
-    {
-        lock (gate)
-        {
-            foreach ((NitroxId cyclopsId, Bay bay) in bays)
-            {
-                if (!bay.DroneId.Equals(droneId))
-                {
-                    continue;
-                }
-                bays.Remove(cyclopsId);
-                if (seatByCyclops.TryGetValue(cyclopsId, out Seat seat))
-                {
-                    seatByCyclops.Remove(cyclopsId);
-                    cyclopsBySession.Remove(seat.Session);
-                    return (cyclopsId, [seat]);
-                }
-                return (cyclopsId, []);
-            }
-            return (null, []);
-        }
-    }
-
-    /// <summary>What everybody is told about the bay of this Cyclops.</summary>
-    public CyclopsDroneState StateOf(NitroxId cyclopsId)
-    {
-        lock (gate)
-        {
-            return bays.TryGetValue(cyclopsId, out Bay bay)
-                ? new CyclopsDroneState(cyclopsId, Optional.Of(bay.DroneId), bay.Docked)
-                : new CyclopsDroneState(cyclopsId, Optional.Empty, false);
-        }
+        return seat;
     }
 
     // ---- telling people
 
-    /// <summary>Tells everybody that these seats are over (everybody but <paramref name="except" /> when it is given, for a player who is gone).</summary>
+    /// <summary>Tells everybody that these drones are gone (everybody but <paramref name="except" /> when it is given, for a player who is gone), each with the cooldown that started.</summary>
     public async Task BroadcastEndedAsync(IReadOnlyList<Seat> ended, CyclopsDroneSeatReason reason, SessionId? except = null)
     {
         foreach (Seat seat in ended)
         {
-            CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, seat.CyclopsId, seat.Session, seat.Name, reason);
+            CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, seat.CyclopsId, seat.Session, seat.Name, reason, CooldownSecondsOf(seat));
             if (except.HasValue)
             {
                 await packetSender.SendPacketToOthersAsync(packet, except.Value);
@@ -401,21 +331,36 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
         }
     }
 
-    /// <summary>Tells a client that joined about the consoles that are taken and about the bays that hold a drone.</summary>
+    /// <summary>Tells a client that joined about the drones that fly (with their time) and about the Cyclopses that wait for a cooldown.</summary>
     public async Task SendSnapshotAsync(SessionId session)
     {
-        foreach (Seat seat in Snapshot())
-        {
-            await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, seat.CyclopsId, seat.Session, seat.Name, CyclopsDroneSeatReason.None), session);
-        }
-        List<NitroxId> cyclopses;
+        long now = Clock();
+        List<Seat> flying;
+        List<(NitroxId CyclopsId, float Seconds)> cooling;
         lock (gate)
         {
-            cyclopses = [.. bays.Keys];
+            flying = seatByCyclops.Values.Where(seat => seat.Phase == Phase.Flying).ToList();
+            cooling = cooldownUntil.Where(pair => pair.Value > now).Select(pair => (pair.Key, ScoutDroneRules.SecondsLeft(pair.Value, now))).ToList();
         }
-        foreach (NitroxId cyclopsId in cyclopses)
+        foreach (Seat seat in flying)
         {
-            await packetSender.SendPacketAsync(StateOf(cyclopsId), session);
+            await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, seat.CyclopsId, seat.Session, seat.Name, CyclopsDroneSeatReason.None, ScoutDroneRules.SecondsLeft(seat.EndsAt, now)),
+                                               session);
+        }
+        foreach ((NitroxId cyclopsId, float seconds) in cooling)
+        {
+            await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Cooldown, cyclopsId, default, string.Empty, CyclopsDroneSeatReason.Cooldown, seconds), session);
+        }
+    }
+
+    /// <summary>Ends the launches that are over without anybody saying so (<see cref="Sweep" />) and tells everybody; the pilot of an unpaid launch is told that it got no answer.</summary>
+    public async Task SweepAsync()
+    {
+        (IReadOnlyList<Seat> timedOut, IReadOnlyList<Seat> unpaid) = Sweep();
+        await BroadcastEndedAsync(timedOut, CyclopsDroneSeatReason.TimeUp);
+        foreach (Seat seat in unpaid)
+        {
+            await packetSender.SendPacketAsync(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Denied, seat.CyclopsId, seat.Session, seat.Name, CyclopsDroneSeatReason.NoAnswer), seat.Session);
         }
     }
 

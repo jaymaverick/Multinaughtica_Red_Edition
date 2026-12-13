@@ -67,15 +67,6 @@ public class DefaultServerPacketProcessorTest
     }
 
     [TestMethod]
-    public async Task TheStateOfADroneBayThatAClientSendsIsNotRelayedToTheOtherPlayers()
-    {
-        // The bay is the server's alone: relayed, a client could put any Cyclops' drone into its dock or out of it for everybody
-        await relay.Process(context, new CyclopsDroneState(new NitroxId(), Optional.Of(new NitroxId()), false));
-
-        packetSender.SentToOthers.Should().BeEmpty();
-    }
-
-    [TestMethod]
     public void EveryCyclopsPacketThatNoServerProcessorHandlesIsBlacklistedOrRelayedOnPurpose()
     {
         // A packet that no processor of the server handles is passed on to every other player as it is. For the packets of the Cyclops stations that is right for the two below (a client announces them to the others)
@@ -89,15 +80,15 @@ public class DefaultServerPacketProcessorTest
                                                                     .ToHashSet();
         HashSet<Type> blacklist = (HashSet<Type>)typeof(DefaultServerPacketProcessor).GetField("defaultPacketProcessorBlacklist", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(relay)!;
 
-        List<string> undecided = typeof(CyclopsDroneState).Assembly.GetTypes()
+        List<string> undecided = typeof(CyclopsDroneSeat).Assembly.GetTypes()
                                                            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(Packet).IsAssignableFrom(type) && type.Name.StartsWith("Cyclops"))
                                                            .Where(type => !handled.Contains(type) && !blacklist.Contains(type) && !relayedOnPurpose.Contains(type))
                                                            .Select(type => type.Name)
                                                            .ToList();
 
         undecided.Should().BeEmpty("a packet of a Cyclops station that the server alone authors must be on the blacklist of the default processor, or it is relayed from any client to everybody");
-        handled.Should().Contain(typeof(CyclopsDroneBay), "the scan sees the processors of the server");
-        blacklist.Should().Contain(typeof(CyclopsDroneState));
+        handled.Should().Contain(typeof(CyclopsDronePose), "the scan sees the processors of the server");
+        blacklist.Should().Contain(typeof(CyclopsEngineerState));
     }
 
     [TestMethod]

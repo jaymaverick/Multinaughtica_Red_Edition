@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using Nitrox.Model.Core;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
@@ -7,17 +6,11 @@ using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.Drone;
 using NitroxClient.GameLogic.Navigator;
-using NitroxClient.GameLogic.Simulation;
 using NitroxClient.GameLogic.VehicleUpgrades;
 using UnityEngine;
+using UWE;
 
 namespace NitroxClient.MonoBehaviours.Cyclops;
-
-/// <summary>Marks the dock that the bay builds on the hull (the patches of the game's docking code tell it from the scanner room's docks by this).</summary>
-public class DroneDockMarker : MonoBehaviour
-{
-    public DroneBay Bay { get; set; }
-}
 
 /// <summary>Marks the <c>MapRoomScreen</c> that the bay flies the drone from (the game's screen code skips it: it has no scanner room and no list of cameras).</summary>
 public class DroneScreenMarker : MonoBehaviour
@@ -25,21 +18,26 @@ public class DroneScreenMarker : MonoBehaviour
 }
 
 /// <summary>
-/// The drone bay of a Cyclops with the Cyclops Drone Bay module (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4; design note scout_drone_design.md): the left screen of the vehicle bay terminal
-/// (<see cref="DroneTerminalScreen" />), whose round bubble loads a Scout Drone from the inventory into the bay and whose second one flies the drone that is there, and a dock on the hull outside (the game's own
-/// <c>MapRoomCameraDocking</c>, parented to the hull) that holds the drone and recharges it. (The first builds had a panel on the engine; the play-test of coop.12 moved the drone to the terminal.) The drone is flown with the game's own control (<c>MapRoomCamera.ControlCamera</c>, its screen and its HUD), from a <c>MapRoomScreen</c> that this
-/// component adds to the dock because the game's code wants one. One component on every real Cyclops (added by <c>SubRoot_Start_Drone_Patch</c>); the screen on the terminal and the dock exist while the module is in.
+/// The drone bay of a Cyclops with the Cyclops Drone Bay module (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): the left screen of the vehicle bay terminal (<see cref="DroneTerminalScreen" />), whose
+/// bubble launches a Scout Drone. A launch costs the Cyclops energy (paid by the client that simulates the Cyclops), the drone flies for a set time with a countdown on its screen and then self-destructs; the
+/// next one waits for a cooldown. The pilot leaves the console (the game's exit key) and the drone self-destructs at once. It cannot dock and is nobody's item. One component on every real Cyclops (added by
+/// <c>SubRoot_Start_Drone_Patch</c>); the screen on the terminal exists while the module is in.
 /// <para>
-/// With other players: the seat (one operator per Cyclops) and the state of the bay (which drone, docked or out) are the server's (<see cref="DroneSeats" />, <see cref="DroneBayState" />); this client reports what
-/// its player does (load, unload, dock, undock) and carries out what the server says. The operator's client takes the exclusive lock of the drone, which makes the drone a vehicle of the movement pipeline: its
-/// position travels like a Seamoth's (<see cref="Vehicles.DroneMovementReplicator" /> on the other clients).
+/// With other players: who flies the drone of a Cyclops, for how long, and the cooldown are the server's (<see cref="DroneSeats" />). Every client makes its own copy of a drone that flies (the game's camera drone
+/// with <see cref="ScoutDrone" />, no entity) at the launch point, and removes it with a flash when the server says it ended; the pilot's copy is flown with the game's own control, the others follow its poses.
 /// </para>
 /// </summary>
 public class DroneBay : MonoBehaviour
 {
-    private const string DOCK_NAME = "NitroxDroneDock";
+    private const string LAUNCH_NAME = "NitroxDroneLaunch";
     private const string SCREEN_NAME = "NitroxDroneScreen";
     private const float POLL_SECONDS = 0.25f;
+
+    /// <summary>How long the pilot's client waits for the drone's local battery before it gives the control anyway (seconds).</summary>
+    private const float BATTERY_WAIT_SECONDS = 3f;
+
+    /// <summary>The flash of a drone that ends: its light reaches this far (metres). It hurts nothing.</summary>
+    private const float BURST_RADIUS = 12f;
 
     /// <summary>How far the body may be from the place where the terminal was used before it is put back (metres).</summary>
     private const float BODY_TOLERANCE = 0.05f;
@@ -48,11 +46,12 @@ public class DroneBay : MonoBehaviour
     {
         Idle,
         Requesting,
+        Launching,
         Flying
     }
 
 #if DEBUG
-    /// <summary>Debug (the live check): moves the dock in the hull's frame, to fit it to the skin; zero in play.</summary>
+    /// <summary>Debug (the live check): moves the launch point in the hull's frame; zero in play.</summary>
     public static Vector3 DebugNudge { get; set; }
 #endif
 
@@ -61,26 +60,27 @@ public class DroneBay : MonoBehaviour
     private DroneTerminalScreen terminalScreen;
     private bool terminalFailed;
     private int terminalTries;
-    private Transform dockRoot;
-    private MapRoomCameraDocking dock;
+    private Transform launchRoot;
     private MapRoomScreen screen;
     private ScoutDrone drone;
+    private SessionId droneSession;
+    private bool spawning;
+    private int spawnGeneration;
     private State state;
     private float requestedAt;
-    private bool loading;
     private float nextPoll;
-    private bool wasAvailable;
-    private ScoutDrone appliedInstance;
+    private bool warned;
     private Vector3 standLocal;
     private bool standKnown;
     private float standLoggedAt = -100f;
+    private DroneCountdown countdown;
 
     /// <summary>The bay whose drone this client flies, if any.</summary>
     public static DroneBay Current { get; private set; }
 
     public SubRoot SubRoot => subRoot;
 
-    /// <summary>The drone that the bay holds or sent out (null when the bay is empty).</summary>
+    /// <summary>This client's copy of the drone that flies now (null when none flies, or it is still being made).</summary>
     public ScoutDrone Drone => drone;
 
     public bool IsOperating => state == State.Flying;
@@ -95,21 +95,12 @@ public class DroneBay : MonoBehaviour
         }
     }
 
-    /// <summary>Where the dock is (its middle), in the world: the distance of the drone's signal is measured from here.</summary>
-    public Vector3 DockPosition => dockRoot ? dockRoot.position : transform.position;
-
-    /// <summary>The dock of the game that holds the drone (null while the bay is not built).</summary>
-    public MapRoomCameraDocking Dock => dock;
-
-    /// <summary>This client simulates the Cyclops (it holds the Cyclops' lock), so it is the one that recharges the drone in the dock: there is exactly one such client for a Cyclops that anybody is near.</summary>
-    public bool IsRechargeAuthority => TryGetCyclopsId(out NitroxId id) && NitroxServiceLocator.LocateService<SimulationOwnership>().HasAnyLockType(id);
-
-    /// <summary>The drone is in the dock now.</summary>
-    public bool IsDocked => dock && dock.cameraDocked && dock.camera;
+    /// <summary>Where a drone is launched, in the world: outside the port flank, clear of the hull. The distance of the drone's signal is measured from here.</summary>
+    public Vector3 LaunchPosition => launchRoot ? launchRoot.position : transform.TransformPoint(Nudged(DroneLayout.LaunchPoint));
 
     private bool TryGetCyclopsId(out NitroxId id)
     {
-        if (cyclopsId == null)
+        if (cyclopsId == null && subRoot)
         {
             subRoot.TryGetNitroxId(out cyclopsId);
         }
@@ -117,23 +108,28 @@ public class DroneBay : MonoBehaviour
         return id != null;
     }
 
+    /// <summary>The bay of the Cyclops with this id, on this client (null when the Cyclops is not loaded here).</summary>
+    public static DroneBay Find(NitroxId cyclopsId)
+    {
+        return cyclopsId != null && NitroxEntity.TryGetObjectFrom(cyclopsId, out GameObject cyclops) && cyclops.TryGetComponent(out DroneBay bay) ? bay : null;
+    }
+
     private void Awake()
     {
         subRoot = GetComponent<SubRoot>();
         DroneSeats.Subscribe();
-        DroneBayState.Subscribe();
     }
 
     private void OnEnable()
     {
-        DroneSeats.Granted += OnGranted;
+        DroneSeats.Launched += OnLaunched;
         DroneSeats.Denied += OnDenied;
         DroneSeats.Released += OnReleased;
     }
 
     private void OnDisable()
     {
-        DroneSeats.Granted -= OnGranted;
+        DroneSeats.Launched -= OnLaunched;
         DroneSeats.Denied -= OnDenied;
         DroneSeats.Released -= OnReleased;
     }
@@ -141,18 +137,19 @@ public class DroneBay : MonoBehaviour
     private void OnDestroy()
     {
         Exit(true);
+        RemoveDrone(false, "the Cyclops is gone on this client");
         terminalScreen?.Destroy();
         terminalScreen = null;
     }
 
     private void Update()
     {
-        if (state == State.Requesting && Time.time - requestedAt > ScoutDroneRules.REQUEST_TIMEOUT_SECONDS)
+        if (state == State.Requesting && Time.unscaledTime - requestedAt > ScoutDroneRules.REQUEST_TIMEOUT_SECONDS)
         {
-            // The server did not answer: no seat is held for this client (a grant that comes later is given back)
+            // The server did not answer: no launch is held for this client (a launch that comes later is ended at once)
             DroneSeats.CancelPending(cyclopsId);
-            SetState(State.Idle);
-            ErrorMessage.AddMessage("The drone console did not answer");
+            state = State.Idle;
+            ErrorMessage.AddMessage("The drone bay did not answer");
         }
         if (state == State.Flying)
         {
@@ -166,13 +163,6 @@ public class DroneBay : MonoBehaviour
         Refresh();
     }
 
-    /// <summary>The state, mirrored to the seat table (a grant for a console that is busy is not given back).</summary>
-    private void SetState(State value)
-    {
-        state = value;
-        DroneSeats.SetBusy(cyclopsId, value != State.Idle);
-    }
-
     // ---- the parts
 
     private static Vector3 Nudged((float X, float Y, float Z) position)
@@ -184,11 +174,11 @@ public class DroneBay : MonoBehaviour
         return result;
     }
 
-    /// <summary>The screen on the terminal and the dock exist while the module is in; the dock sits where the layout puts it (a Debug nudge aside).</summary>
+    /// <summary>The screen on the terminal exists while the module is in; the copy of the drone exists while the server says one flies.</summary>
     private void Refresh()
     {
         bool available = DroneStation.IsAvailable(subRoot);
-        // The marks of the drone's operator are for the whole crew: the HUD pings of this Cyclops' drone marks are made and shown to every player, aboard or not
+        // The marks of the drone's pilot are for the whole crew: the HUD pings of this Cyclops' drone marks are made and shown to every player, aboard or not
         if (TryGetCyclopsId(out NitroxId marksCyclopsId))
         {
             NavMarks.SyncDroneMarks(marksCyclopsId, VehicleUpgradeSettings.Enabled && VehicleUpgradeSettings.Received);
@@ -196,346 +186,267 @@ public class DroneBay : MonoBehaviour
         if (available && terminalScreen == null && !terminalFailed)
         {
             // (the terminal may not be set up in the first moments of a Cyclops: a few tries, a second apart, before it is given up)
-            terminalScreen = DroneTerminalScreen.TryBuild(subRoot, subRoot.name, LoadFromTerminal, FlyFromTerminal);
+            terminalScreen = DroneTerminalScreen.TryBuild(subRoot, subRoot.name, LaunchFromTerminal);
             terminalTries++;
             terminalFailed = terminalScreen == null && terminalTries >= 20;
         }
-        if (available && !dock)
+        if (!launchRoot)
         {
-            BuildDock();
+            BuildLaunchPoint();
         }
-        if (dockRoot)
-        {
-            dockRoot.gameObject.SetActive(available);
-            dockRoot.localPosition = Nudged(DroneLayout.DockCenter);
-        }
+        launchRoot.localPosition = Nudged(DroneLayout.LaunchPoint);
         terminalScreen?.SetVisible(available);
-
-        if (!drone)
-        {
-            drone = null;
-        }
-        if (dock && dock.camera && ScoutDrone.Of(dock.camera, out ScoutDrone docked))
-        {
-            drone = docked;
-            drone.Bay = this;
-        }
-        if (available)
-        {
-            ApplyServerState();
-        }
+        SyncDroneWithServer();
         if (terminalScreen != null && terminalScreen.Exists && available)
         {
             ShowOnTerminal();
         }
-        if (!available)
+        if (!available && state != State.Idle)
         {
+            // the module went out (or the upgrades were switched off): the drone self-destructs
             Exit(true);
-            // The drone in the dock is let go (so that it can be picked up) only when the bay really stops: the module went out after it had been in, or the server's switch is known to be off. A client that is
-            // still joining has no settings yet, and the Cyclops' modules are not all there for a moment: nothing is let go of then, and the server is not told that the drone left the bay.
-            if (wasAvailable || (VehicleUpgradeSettings.Received && !VehicleUpgradeSettings.Enabled))
-            {
-                ReleaseDrone();
-            }
         }
-        wasAvailable = available;
     }
 
-    private string OperatorName()
+    private void BuildLaunchPoint()
     {
-        if (TryGetCyclopsId(out NitroxId id) && DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat))
-        {
-            return seat.Name;
-        }
-        return string.Empty;
-    }
-
-    private string StatusText()
-    {
-        if (!drone && !ServerBayHoldsADrone())
-        {
-            return "bay empty";
-        }
-        if (state == State.Flying || !drone || !IsDocked)
-        {
-            return "drone out";
-        }
-        return $"docked, {Mathf.RoundToInt(BatteryPercent())} percent";
-    }
-
-    private float BatteryPercent()
-    {
-        EnergyMixin energy = drone && drone.Camera ? drone.Camera.energyMixin : null;
-        return energy && energy.capacity > 0f ? 100f * energy.charge / energy.capacity : 0f;
-    }
-
-    private void BuildDock()
-    {
-        GameObject root = new(DOCK_NAME);
+        GameObject root = new(LAUNCH_NAME);
         root.transform.SetParent(transform, false);
-        root.transform.localPosition = Nudged(DroneLayout.DockCenter);
-        // The dock's forward points out of the hull (port); a drone in the dock noses outward and leaves in that direction
+        root.transform.localPosition = Nudged(DroneLayout.LaunchPoint);
+        // outward (port): a drone that is launched noses away from the hull
         root.transform.localRotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
-        BoxCollider trigger = root.AddComponent<BoxCollider>();
-        trigger.isTrigger = true;
-        (float sx, float sy, float sz) = DroneLayout.DockTriggerSize;
-        trigger.size = new Vector3(sx, sy, sz);
-        root.AddComponent<DroneDockMarker>().Bay = this;
-
-        GameObject dockPose = new("DockPose");
-        dockPose.transform.SetParent(root.transform, false);
-        GameObject undockPose = new("UndockPose");
-        undockPose.transform.SetParent(root.transform, false);
-        undockPose.transform.localPosition = new Vector3(0f, 0f, DroneLayout.UNDOCK_DISTANCE);
-
-        // The game's dock is made for a scanner room: it creates its own camera at Start unless it believes it was loaded from a save, and the drone it holds is looked for through its triggers
-        dock = root.AddComponent<MapRoomCameraDocking>();
-        dock.deserialized = true;
-        dock.version = 1;
-        dock.dockingTransform = dockPose.transform;
-        dock.undockTransform = undockPose.transform;
-        dock.cameraPrefab = null;
 
         // The screen the drone is flown from (its position is where the signal is measured from)
         GameObject screenObject = new(SCREEN_NAME);
         screenObject.transform.SetParent(root.transform, false);
         screenObject.AddComponent<DroneScreenMarker>();
         screen = screenObject.AddComponent<MapRoomScreen>();
-        dockRoot = root.transform;
-        Log.Info($"[VehicleUpgrades] drone bay: dock on {subRoot.name}, hull-local {root.transform.localPosition:F2}");
+        launchRoot = root.transform;
+        Log.Info($"[VehicleUpgrades] drone bay: launch point of {subRoot.name} at hull-local {root.transform.localPosition:F2}");
     }
 
-    // ---- what the server says
+    // ---- the copy of the drone, as the server says
 
     /// <summary>
-    /// Carries out what the server last said about this bay, once: which drone it holds and whether it is in the dock. The author of a change (the operator who flew the drone out or home, the player who loaded it)
-    /// has done it already; the others dock the drone in their copy of the dock or let it go. A drone that has not spawned here yet is waited for.
+    /// This client has a copy of the drone of this Cyclops exactly while the server says that one flies: a copy is made at the launch point when one flies and there is none (the launch, or this client joined or
+    /// loaded the Cyclops while one flies), and a copy is removed with a flash when none flies any more.
     /// </summary>
-    private void ApplyServerState()
+    private void SyncDroneWithServer()
     {
-        if (!TryGetCyclopsId(out NitroxId id) || !DroneBayState.TryGetLatest(id, out CyclopsDroneState wanted))
+        if (!TryGetCyclopsId(out NitroxId id))
         {
             return;
         }
-        // The state is carried out once (a player's own action that is on its way to the server must not be undone by the state before it), and again whenever the drone's object is a new one on this client
-        // (it spawns late, or its cell was unloaded and loaded again): the bay always ends up as the server says, however the drone came to exist here
-        bool fresh = DroneBayState.TryGetUnapplied(id, out CyclopsDroneState pending) && ReferenceEquals(pending, wanted);
-        if (!wanted.DroneId.HasValue)
+        bool flies = DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat);
+        if (flies && drone && droneSession != seat.Session)
         {
-            if (fresh)
+            // another flight than the one this copy is of (a quick end and a new launch): the old copy goes
+            RemoveDrone(true, "a new drone was launched");
+        }
+        if (flies && !drone && !spawning)
+        {
+            bool mine = seat.Session == DroneSeats.LocalSession;
+            if (mine && state != State.Launching)
             {
-                // an empty bay: the drone that was here is gone (destroyed, or picked up)
-                if (drone && state == State.Flying)
-                {
-                    Exit(false);
-                }
-                drone = null;
-                appliedInstance = null;
-                DroneBayState.MarkApplied(wanted);
+                // A launch that this client does not wait for (it timed out, the player moved on, or this client restarted the bay): it ends at once
+                Log.Info($"[VehicleUpgrades] drone bay: the server says this player flies the drone of {subRoot.name}, but nobody here waits for it: ended");
+                DroneSeats.Leave(id);
+                return;
             }
-            return;
+            StartCoroutine(SpawnDrone(id, seat.Session, mine));
         }
-        if (!NitroxEntity.TryGetObjectFrom(wanted.DroneId.Value, out GameObject droneObject) || !droneObject.TryGetComponent(out ScoutDrone scout) || !scout.Camera || !dock)
+        else if (!flies && (drone || spawning))
         {
-            return;
+            if (state == State.Flying || state == State.Launching)
+            {
+                Exit(false);
+            }
+            RemoveDrone(true, "the server says it ended");
         }
-        // Not a drone that sits in somebody's inventory (an item that is carried is switched off), and not before its own Start has run (the game's camera lets go of any dock in its Start, which would look like a pickup)
-        if (!droneObject.activeInHierarchy || !scout.HasStarted)
+    }
+
+    /// <summary>Makes this client's copy of the drone: the game's camera drone, without an id, switched on only once it is a Scout Drone, full and whole, and placed at the launch point.</summary>
+    private IEnumerator SpawnDrone(NitroxId id, SessionId pilot, bool mine)
+    {
+        spawning = true;
+        int generation = ++spawnGeneration;
+        CoroutineTask<GameObject> task = CraftData.GetPrefabForTechTypeAsync(TechType.MapRoomCamera, false);
+        yield return task;
+        GameObject prefab = task.GetResult();
+        if (generation != spawnGeneration || !this)
         {
-            return;
+            yield break;
+        }
+        spawning = false;
+        if (!prefab || !DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat) || seat.Session != pilot)
+        {
+            Log.Info($"[VehicleUpgrades] drone bay: no copy of the drone of {subRoot.name} made ({(prefab ? "it ended meanwhile" : "the camera drone's prefab is missing")})");
+            if (mine && state == State.Launching)
+            {
+                state = State.Idle;
+                if (!prefab)
+                {
+                    DroneSeats.Leave(id);
+                }
+            }
+            yield break;
+        }
+
+        // made under a switched-off holder, so that the game's own Awake and Start run once the drone is a Scout Drone
+        GameObject holder = new("NitroxDroneHolder");
+        holder.SetActive(false);
+        GameObject copy = Instantiate(prefab, holder.transform, false);
+        copy.name = $"NitroxScoutDrone ({subRoot.name})";
+        // no part of the world: it is not streamed, saved or sent
+        if (copy.TryGetComponent(out LargeWorldEntity worldEntity))
+        {
+            DestroyImmediate(worldEntity);
+        }
+        ScoutDrone scout = copy.AddComponent<ScoutDrone>();
+        scout.Setup(this, id, mine);
+        MapRoomCamera camera = copy.GetComponent<MapRoomCamera>();
+        if (camera && camera.pickupAble)
+        {
+            camera.pickupAble.isPickupable = false;
+        }
+        copy.transform.SetParent(null, false);
+        copy.transform.SetPositionAndRotation(LaunchPosition, launchRoot ? launchRoot.rotation : transform.rotation);
+        Destroy(holder);
+        if (camera)
+        {
+            MapRoomCameraBatteries.InstallLocalDefault(camera, false);
         }
         drone = scout;
-        scout.Bay = this;
-        if ((fresh || appliedInstance != scout) && !scout.LocalOperator)
+        droneSession = pilot;
+        warned = false;
+        Log.Info($"[VehicleUpgrades] drone bay: a copy of the drone of {subRoot.name} is out at {LaunchPosition:F0} ({(mine ? "this player flies it" : $"{seat.Name} flies it")})");
+        if (mine && state == State.Launching)
         {
-            DroneBayState.Apply(() =>
-            {
-                if (wanted.Docked && !(IsDocked && dock.camera == scout.Camera))
-                {
-                    dock.DockCamera(scout.Camera);
-                }
-                else if (!wanted.Docked && IsDocked && dock.camera == scout.Camera)
-                {
-                    dock.UndockCamera();
-                }
-            });
-        }
-        appliedInstance = scout;
-        if (fresh)
-        {
-            DroneBayState.MarkApplied(wanted);
+            StartCoroutine(TakeControlWhenCharged(scout));
         }
     }
 
-    /// <summary>The server's bay holds a drone (in the dock or out), whether or not that drone exists on this client.</summary>
-    private bool ServerBayHoldsADrone()
+    /// <summary>The game gives the control of a camera drone only with some charge (in a mode that needs power): the drone's local battery comes a frame or two after the copy, so the control waits for it.</summary>
+    private IEnumerator TakeControlWhenCharged(ScoutDrone scout)
     {
-        return TryGetCyclopsId(out NitroxId id) && DroneBayState.TryGetLatest(id, out CyclopsDroneState bayState) && bayState.DroneId.HasValue;
+        float since = Time.unscaledTime;
+        while (scout && scout.Camera && GameModeUtils.RequiresPower() && (!scout.Camera.energyMixin || scout.Camera.energyMixin.charge <= 0f) && Time.unscaledTime - since < BATTERY_WAIT_SECONDS)
+        {
+            yield return null;
+        }
+        if (state != State.Launching || !scout || drone != scout)
+        {
+            yield break;
+        }
+        if (!CanBeginFlight(out string why))
+        {
+            Log.Info($"[VehicleUpgrades] drone bay: the drone was launched but is not wanted any more: {why}");
+            state = State.Idle;
+            DroneSeats.Leave(cyclopsId);
+            yield break;
+        }
+        BeginFlight();
     }
 
-    /// <summary>The drone is the one that this bay holds: it sits in this bay's dock, or the server says the bay holds it (out flying or adrift).</summary>
-    private bool BayHolds(ScoutDrone scout)
+    /// <summary>Removes this client's copy of the drone; with <paramref name="burst" /> it self-destructs with a flash (that hurts nothing) where it is.</summary>
+    private void RemoveDrone(bool burst, string why)
     {
-        if (!scout || !scout.Camera || !scout.gameObject.activeInHierarchy)
+        spawnGeneration++;
+        spawning = false;
+        if (!drone)
         {
-            return false;
-        }
-        if (IsDocked && dock.camera == scout.Camera)
-        {
-            return true;
-        }
-        return TryGetCyclopsId(out NitroxId id) && DroneBayState.TryGetLatest(id, out CyclopsDroneState bayState) && bayState.DroneId.HasValue && scout.TryGetNitroxId(out NitroxId droneId) && bayState.DroneId.Value.Equals(droneId);
-    }
-
-    /// <summary>The game's dock docked or undocked the drone of this bay because of something this player did (or the drone was picked up): tell the server.</summary>
-    public void ReportDock(ScoutDrone scout, bool docked)
-    {
-        if (DroneBayState.Applying || !TryGetCyclopsId(out NitroxId id) || !scout.TryGetNitroxId(out NitroxId droneId))
-        {
+            drone = null;
             return;
         }
-        if (scout.LocalOperator)
+        Vector3 where = drone.transform.position;
+        Log.Info($"[VehicleUpgrades] drone bay: the drone of {(subRoot ? subRoot.name : "a Cyclops")} self-destructs at {where:F0}: {why}");
+        if (burst)
         {
-            DroneBayState.Report(docked ? CyclopsDroneBayKind.Dock : CyclopsDroneBayKind.Undock, id, droneId);
+            DroneBurstEffect.Play(where, BURST_RADIUS);
         }
-        else if (!docked)
-        {
-            // Out of the dock without the operator's control: somebody picked it up (or the module went out)
-            DroneBayState.Report(CyclopsDroneBayKind.Unload, id, droneId);
-        }
+        Destroy(drone.gameObject);
+        drone = null;
     }
 
-    /// <summary>A drone that was out was picked up by a player: it is out of the bay for good, the server is told (not while this client flies it, and not when the bay carries out what the server said).</summary>
-    public void ReportPickedUp(ScoutDrone scout)
+    /// <summary>A pose of the drone of this Cyclops from its pilot (<see cref="CyclopsDronePose" />).</summary>
+    public void OnPose(CyclopsDronePose pose)
     {
-        if (DroneBayState.Applying || scout.LocalOperator || !TryGetCyclopsId(out NitroxId id) || !scout.TryGetNitroxId(out NitroxId droneId))
+        if (drone && !drone.LocalOperator)
         {
-            return;
+            drone.OnPose(pose.Position.ToUnity(), pose.Rotation.ToUnity(), pose.LightsOn);
         }
-        DroneBayState.Report(CyclopsDroneBayKind.Unload, id, droneId);
     }
 
     // ---- the screen on the terminal
 
-    /// <summary>The load bubble on the left screen of the terminal was clicked: a Scout Drone from the inventory goes into the bay (when the bay holds none).</summary>
-    public void LoadFromTerminal()
+    private string StatusText(NitroxId id)
     {
-        if (state != State.Idle || loading)
+        if (DroneSeats.TryGetOperator(id, out _))
         {
-            return;
+            return $"drone out, {Mathf.CeilToInt(DroneSeats.SecondsLeft(id))} s";
         }
-        if (BayHolds(drone))
+        float cooldown = DroneSeats.CooldownLeft(id);
+        if (cooldown > 0f)
         {
-            ErrorMessage.AddMessage("The Scout Drone is in the bay");
-            return;
+            return $"next drone in {Mathf.CeilToInt(cooldown)} s";
         }
-        if (ServerBayHoldsADrone())
-        {
-            ErrorMessage.AddMessage("The Scout Drone is out of reach");
-            return;
-        }
-        Load();
-    }
-
-    /// <summary>The fly bubble was clicked: the player flies the bay's drone, wherever it is (in the dock, out flying or adrift; the leash only lets it come back).</summary>
-    public void FlyFromTerminal()
-    {
-        if (state != State.Idle || loading)
-        {
-            return;
-        }
-        if (BayHolds(drone))
-        {
-            Enter();
-            return;
-        }
-        ErrorMessage.AddMessage(ServerBayHoldsADrone() ? "The Scout Drone is out of reach" : "The bay is empty: load a Scout Drone first");
-    }
-
-    /// <summary>What the engine's console did with one click (kept for the live check, which cannot aim at a bubble): fly the bay's drone, or load one when the bay is empty.</summary>
-    public void UseConsole()
-    {
-        if (BayHolds(drone))
-        {
-            FlyFromTerminal();
-        }
-        else
-        {
-            LoadFromTerminal();
-        }
+        return state == State.Requesting || state == State.Launching ? "launching" : "ready";
     }
 
     /// <summary>What the left screen shows (called with every refresh of the bay).</summary>
     private void ShowOnTerminal()
     {
-        bool holds = BayHolds(drone);
-        bool serverHolds = ServerBayHoldsADrone();
-        bool loaded = holds || serverHolds;
-        bool busy = state != State.Idle || loading;
-        bool takenByOther = TryGetCyclopsId(out NitroxId id) && DroneSeats.IsTakenByOther(id);
-        bool canFly = holds && !busy && !takenByOther;
-        string loadHover = loaded ? Language.main.Get("Nitrox_DroneBubbleLoaded") : FindDroneItem() != null ? Language.main.Get("Nitrox_DroneConsoleLoad") : Language.main.Get("Nitrox_DroneConsoleEmpty");
-        string flyHover = holds ? Language.main.Get("Nitrox_DroneConsoleFly") : serverHolds ? Language.main.Get("Nitrox_DroneConsoleAway") : Language.main.Get("Nitrox_DroneBubbleNothingToFly");
-        string flyHint = string.Empty;
-        if (takenByOther && DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat))
-        {
-            flyHint = string.Format(Language.main.Get("Nitrox_DroneConsoleOccupied"), seat.Name);
-        }
-        terminalScreen.Show(StatusText(), OperatorName(), loaded, canFly, loadHover, string.Empty, flyHover, flyHint);
-    }
-
-    private static Pickupable FindDroneItem()
-    {
-        Inventory inventory = Inventory.main;
-        IList<InventoryItem> items = inventory != null && inventory.container != null ? inventory.container.GetItems(DroneStation.DroneTech) : null;
-        return items != null && items.Count > 0 ? items[0].item : null;
-    }
-
-    /// <summary>Puts a Scout Drone from the inventory into the dock (the item is dropped at the dock and the dock takes it).</summary>
-    private void Load()
-    {
-        if (!dock)
+        if (!TryGetCyclopsId(out NitroxId id))
         {
             return;
         }
-        Pickupable item = FindDroneItem();
-        if (item == null)
+        string pilot = DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat) ? seat.Name : string.Empty;
+        float cooldown = DroneSeats.CooldownLeft(id);
+        bool canLaunch = state == State.Idle && string.IsNullOrEmpty(pilot) && cooldown <= 0f;
+        string hover = Language.main.Get("Nitrox_DroneConsoleLaunch");
+        string hint = string.Format(Language.main.Get("Nitrox_DroneConsoleLaunchHint"), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLaunchEnergy), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLifetimeSeconds));
+        if (!string.IsNullOrEmpty(pilot))
         {
-            ErrorMessage.AddMessage("The bay is empty: craft a Scout Drone at the Cyclops Fabricator");
-            return;
+            hint = seat.Session == DroneSeats.LocalSession ? Language.main.Get("Nitrox_DroneConsoleFlying") : string.Format(Language.main.Get("Nitrox_DroneConsoleOccupied"), pilot);
         }
-        if (!Inventory.main.TryRemoveItem(item))
+        else if (cooldown > 0f)
         {
-            return;
+            hint = string.Format(Language.main.Get("Nitrox_DroneConsoleCooldown"), Mathf.CeilToInt(cooldown));
         }
-        item.Drop(dock.dockingTransform.position, Vector3.zero, false);
-        StartCoroutine(DockWhenStarted(item.GetComponent<MapRoomCamera>()));
+        terminalScreen.Show(StatusText(id), pilot, canLaunch, hover, hint);
     }
 
-    private IEnumerator DockWhenStarted(MapRoomCamera camera)
+    /// <summary>The launch bubble on the left screen of the terminal was clicked.</summary>
+    public void LaunchFromTerminal()
     {
-        loading = true;
-        // The drone's own Start (it registers the camera and lets go of any dock) runs in the frame after it is dropped
-        yield return null;
-        yield return null;
-        loading = false;
-        if (camera && dock)
+        if (state != State.Idle)
         {
-            DroneBayState.Apply(() => dock.DockCamera(camera));
-            if (ScoutDrone.Of(camera, out ScoutDrone loaded))
+            return;
+        }
+        if (TryGetCyclopsId(out NitroxId id))
+        {
+            if (DroneSeats.IsTakenByOther(id) && DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat))
             {
-                drone = loaded;
-                drone.Bay = this;
-                Log.Info($"[VehicleUpgrades] drone bay: a Scout Drone is in the bay of {subRoot.name}");
-                if (TryGetCyclopsId(out NitroxId id) && loaded.TryGetNitroxId(out NitroxId droneId))
-                {
-                    DroneBayState.Report(CyclopsDroneBayKind.Load, id, droneId);
-                }
+                ErrorMessage.AddMessage($"{seat.Name} is flying the Scout Drone");
+                return;
+            }
+            float cooldown = DroneSeats.CooldownLeft(id);
+            if (cooldown > 0f)
+            {
+                ErrorMessage.AddMessage($"The next Scout Drone is ready in {Mathf.CeilToInt(cooldown)} s");
+                return;
             }
         }
+        Launch();
     }
 
-    public bool CanEnter(out string why)
+    /// <summary>What the console did with one click (kept for the live check, which cannot aim at a bubble).</summary>
+    public void UseConsole()
+    {
+        LaunchFromTerminal();
+    }
+
+    public bool CanLaunch(out string why)
     {
         why = null;
         Player player = Player.main;
@@ -547,7 +458,7 @@ public class DroneBay : MonoBehaviour
         {
             why = "the Cyclops has no Cyclops Drone Bay, or the vehicle upgrades are off";
         }
-        else if (state != State.Idle || GunnerConsole.AnyConsoleOpen)
+        else if (state != State.Idle || GunnerConsole.AnyConsoleOpen || (Current && Current != this))
         {
             why = "a console is open already";
         }
@@ -559,51 +470,48 @@ public class DroneBay : MonoBehaviour
         {
             why = "the player is busy (dead, at the helm, in a cinematic or a vehicle)";
         }
-        else if (!BayHolds(drone))
+        else if (!TryGetCyclopsId(out _))
         {
-            why = "the bay's drone is not here";
-        }
-        else if (!drone.HasCharge)
-        {
-            why = "the drone's battery is flat";
-        }
-        else if (!TryGetCyclopsId(out _) || !drone.TryGetNitroxId(out _))
-        {
-            why = "the Cyclops or the drone has no id yet";
+            why = "the Cyclops has no id yet";
         }
         return why == null;
     }
 
-    /// <summary>The player used the console with a drone in the dock: ask the server for the seat. The drone is flown when the server grants it.</summary>
-    public void Enter()
+    /// <summary>The player pressed launch: ask the server. The drone flies when the server says it was launched (and paid).</summary>
+    public void Launch()
     {
-        if (!CanEnter(out string why))
+        if (!CanLaunch(out string why))
         {
-            Log.Info($"[VehicleUpgrades] drone bay: cannot be used now: {why}");
-            ErrorMessage.AddMessage(why.StartsWith("the drone's battery") ? "The drone's battery is flat: it recharges in the bay" : "The drone console cannot be used now");
+            Log.Info($"[VehicleUpgrades] drone bay: cannot launch now: {why}");
+            ErrorMessage.AddMessage("The drone bay cannot be used now");
             return;
         }
-        SetState(State.Requesting);
-        requestedAt = Time.time;
+        state = State.Requesting;
+        requestedAt = Time.unscaledTime;
         DroneSeats.Request(cyclopsId);
-        Log.Info($"[VehicleUpgrades] drone bay: asked the server for the seat on {subRoot.name}");
+        Log.Info($"[VehicleUpgrades] drone bay: asked the server to launch the drone of {subRoot.name}");
     }
 
-    private void OnGranted(DroneSeatGrant grant)
+    private void OnLaunched(CyclopsDroneSeat packet)
     {
-        if (state != State.Requesting || cyclopsId == null || !cyclopsId.Equals(grant.CyclopsId))
+        if (cyclopsId == null || !cyclopsId.Equals(packet.CyclopsId))
         {
             return;
         }
-        if (!CanBeginFlight(out string why))
+        if (packet.SessionId == DroneSeats.LocalSession && state == State.Requesting)
         {
-            // The player moved on while the server was answering: the seat is not kept (the table gives it back)
-            Log.Info($"[VehicleUpgrades] drone bay: the seat was granted but is not wanted any more: {why}");
-            SetState(State.Idle);
-            return;
+            if (!CanBeginFlight(out string why))
+            {
+                // The player moved on while the server was answering: the drone ends at once (SyncDroneWithServer tells the server)
+                Log.Info($"[VehicleUpgrades] drone bay: the drone was launched but is not wanted any more: {why}");
+                state = State.Idle;
+            }
+            else
+            {
+                state = State.Launching;
+            }
         }
-        grant.Accepted = true;
-        BeginFlight();
+        Refresh();
     }
 
     private bool CanBeginFlight(out string why)
@@ -618,10 +526,6 @@ public class DroneBay : MonoBehaviour
         {
             why = "the player is gone, dead or busy";
         }
-        else if (!BayHolds(drone))
-        {
-            why = "the drone is not the bay's";
-        }
         return why == null;
     }
 
@@ -629,55 +533,47 @@ public class DroneBay : MonoBehaviour
     {
         if (state == State.Requesting && cyclopsId != null && cyclopsId.Equals(packet.CyclopsId))
         {
-            SetState(State.Idle);
+            state = State.Idle;
             ErrorMessage.AddMessage(DroneSeats.DeniedText(packet));
-            Log.Info($"[VehicleUpgrades] drone bay: the seat was refused: {packet.Reason}{(packet.Reason == CyclopsDroneSeatReason.Occupied ? $" ({packet.PlayerName} sits there)" : string.Empty)}");
+            Log.Info($"[VehicleUpgrades] drone bay: the launch was refused: {packet.Reason}");
         }
     }
 
     private void OnReleased(CyclopsDroneSeat packet)
     {
-        if (state != State.Flying || cyclopsId == null || !cyclopsId.Equals(packet.CyclopsId) || packet.SessionId != DroneSeats.LocalSession)
+        if (cyclopsId == null || !cyclopsId.Equals(packet.CyclopsId))
         {
             return;
         }
-        string text = DroneSeats.ReleasedText(packet);
-        if (!string.IsNullOrEmpty(text))
+        if ((state == State.Flying || state == State.Launching) && packet.SessionId == DroneSeats.LocalSession)
         {
-            ErrorMessage.AddMessage(text);
+            string text = DroneSeats.ReleasedText(packet);
+            if (!string.IsNullOrEmpty(text))
+            {
+                ErrorMessage.AddMessage(text);
+            }
+            Log.Info($"[VehicleUpgrades] drone bay: the server ended this player's drone ({packet.Reason})");
+            Exit(false);
         }
-        Log.Info($"[VehicleUpgrades] drone bay: the server ended the seat ({packet.Reason})");
-        Exit(false);
+        Refresh();
     }
 
-    /// <summary>The seat is this player's: take the drone's lock (which makes this client the one that moves it) and fly it with the game's own control, from the screen of the dock.</summary>
+    /// <summary>The drone is this player's: fly it with the game's own control, from the screen at the launch point.</summary>
     private void BeginFlight()
     {
         MapRoomCamera camera = drone.Camera;
-        drone.TryGetNitroxId(out NitroxId droneId);
-        drone.LocalOperator = true;
         // the body stays where the player used the terminal (the game's control takes the camera away from the body, and the body must not go with anything): its place in the hull's frame is kept
         standLocal = transform.InverseTransformPoint(Player.main.transform.position);
         standKnown = true;
-        Log.Info($"[VehicleUpgrades] drone bay: the body of {LocalName()} stays at hull-local {standLocal:F2} while the drone flies");
         screen.currentCamera = camera;
         camera.ControlCamera(screen);
         drone.HideOwnModel();
+        drone.ConfigureFlightBody();
         InputHandlerStack.main.Push(screen);
-        SetState(State.Flying);
+        state = State.Flying;
         Current = this;
-        NitroxServiceLocator.LocateService<SimulationOwnership>().RequestSimulationLock(new LockRequest<DroneLock>(droneId, SimulationLockType.EXCLUSIVE, OnLockResponse, new DroneLock(this)));
-        Log.Info($"[VehicleUpgrades] drone bay: {LocalName()} flies the Scout Drone of {subRoot.name}");
-    }
-
-    private static void OnLockResponse(NitroxId id, bool acquired, DroneLock context)
-    {
-        if (!acquired && context.Bay && context.Bay.state == State.Flying)
-        {
-            ErrorMessage.AddMessage("Somebody else holds the Scout Drone");
-            Log.Info($"[VehicleUpgrades] drone bay: the exclusive lock of the drone {id} was refused");
-            context.Bay.Exit(true);
-        }
+        countdown = DroneCountdown.Show();
+        Log.Info($"[VehicleUpgrades] drone bay: {LocalName()} flies the Scout Drone of {subRoot.name}, {Mathf.CeilToInt(DroneSeats.SecondsLeft(cyclopsId))} s; the body stays at hull-local {standLocal:F2}");
     }
 
     private static string LocalName() => NitroxServiceLocator.LocateService<LocalPlayer>().PlayerName ?? string.Empty;
@@ -728,13 +624,30 @@ public class DroneBay : MonoBehaviour
 
     private void UpdateOperating()
     {
-        // The game's own exit (the exit key, the death of the player, the death of the drone) ends the control; this follows
+        // The game's own exit (the exit key, the death of the player) ends the control: the drone self-destructs
         if (!drone || !drone.Camera || !drone.Camera.active)
         {
+            Log.Info("[VehicleUpgrades] drone bay: the pilot left the console: the drone self-destructs");
             FinishOperating(true);
+            RemoveDrone(true, "the pilot left the console");
             return;
         }
-        // The keys the game's drone does not use: the left hand button marks what the view is aimed at, reload marks it as the other kind of mark, the alternate tool zaps
+        float left = DroneSeats.SecondsLeft(cyclopsId);
+        countdown?.Set(left, left <= ScoutDroneRules.WARNING_SECONDS);
+        if (!warned && left <= ScoutDroneRules.WARNING_SECONDS)
+        {
+            warned = true;
+            ErrorMessage.AddMessage($"Scout Drone: {Mathf.CeilToInt(left)} s of signal left");
+            Log.Info($"[VehicleUpgrades] drone bay: {Mathf.CeilToInt(left)} s left: warned");
+        }
+        if (left <= 0f)
+        {
+            Log.Info("[VehicleUpgrades] drone bay: the time is up: the drone self-destructs");
+            ErrorMessage.AddMessage("Scout Drone: signal lost");
+            Exit(true, CyclopsDroneSeatReason.TimeUp);
+            return;
+        }
+        // The keys the game's drone does not use: the left hand button marks what the view is aimed at, reload marks it as the other kind of mark
         bool mark = GameInput.GetButtonDown(GameInput.Button.LeftHand);
         bool markOther = GameInput.GetButtonDown(GameInput.Button.Reload);
         if (mark || markOther)
@@ -745,18 +658,10 @@ public class DroneBay : MonoBehaviour
                 ErrorMessage.AddMessage(markMessage);
             }
         }
-        if (GameInput.GetButtonDown(GameInput.Button.AltTool))
-        {
-            DroneZap.TryRequest(this, out string zapMessage);
-            if (zapMessage != null)
-            {
-                ErrorMessage.AddMessage(zapMessage);
-            }
-        }
     }
 
-    /// <summary>Ends the control of the drone, whatever the reason (module out, Cyclops gone, the server ended the seat). Safe to call at any time and more than once.</summary>
-    public void Exit(bool tellServer)
+    /// <summary>Ends this player's drone, whatever the reason (the time is up, module out, Cyclops gone, the server ended it): the control ends and the drone self-destructs. Safe to call at any time and more than once.</summary>
+    public void Exit(bool tellServer, CyclopsDroneSeatReason reason = CyclopsDroneSeatReason.Left)
     {
         if (state == State.Idle)
         {
@@ -765,37 +670,31 @@ public class DroneBay : MonoBehaviour
         if (state == State.Requesting)
         {
             DroneSeats.CancelPending(cyclopsId);
-            SetState(State.Idle);
+            state = State.Idle;
             return;
         }
         MapRoomCamera camera = drone ? drone.Camera : null;
-        if (camera && camera.active)
+        if (state == State.Flying && camera && camera.active)
         {
             // the control hands the body back where it stands now: that is the terminal
             KeepBodyAtTheTerminal();
             camera.FreeCamera(true);
             camera.ExitLockedMode(true);
         }
-        FinishOperating(tellServer);
+        FinishOperating(tellServer, reason);
+        RemoveDrone(true, reason == CyclopsDroneSeatReason.TimeUp ? "its time is up" : "the flight ended");
     }
 
-    private void FinishOperating(bool tellServer)
+    private void FinishOperating(bool tellServer, CyclopsDroneSeatReason reason = CyclopsDroneSeatReason.Left)
     {
-        if (state != State.Flying)
+        if (state == State.Idle)
         {
             return;
         }
         standKnown = false;
-        NitroxId droneId = null;
-        if (drone)
-        {
-            drone.ShowOwnModel();
-            // the lights as the pilot left them and the battery go to everybody while this client is still the one that writes them
-            drone.SendFlightEnded();
-            drone.LocalOperator = false;
-            drone.TryGetNitroxId(out droneId);
-        }
-        SetState(State.Idle);
+        countdown?.Hide();
+        countdown = null;
+        state = State.Idle;
         if (Current == this)
         {
             Current = null;
@@ -803,21 +702,7 @@ public class DroneBay : MonoBehaviour
         }
         if (tellServer && cyclopsId != null)
         {
-            DroneSeats.Leave(cyclopsId);
-        }
-        if (droneId != null)
-        {
-            // The exclusive lock is let go of (a transient one stays with this client until the server gives it to a player who is closer)
-            NitroxServiceLocator.LocateService<SimulationOwnership>().RequestSimulationLock(droneId, SimulationLockType.TRANSIENT);
-        }
-    }
-
-    /// <summary>The module went out (or the upgrades were switched off): a drone in the dock is let go, so that it can be picked up.</summary>
-    private void ReleaseDrone()
-    {
-        if (drone && IsDocked)
-        {
-            dock.UndockCamera();
+            DroneSeats.Leave(cyclopsId, reason);
         }
     }
 }

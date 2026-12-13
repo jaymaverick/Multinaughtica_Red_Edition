@@ -70,10 +70,9 @@ public class SessionSettings
     public float DroneSpeedFactor = VehicleUpgradeSettingsRules.DEFAULT_DRONE_SPEED_FACTOR;
     public float DroneRange = VehicleUpgradeSettingsRules.DEFAULT_DRONE_RANGE;
     public float DroneStaticStart = VehicleUpgradeSettingsRules.DEFAULT_DRONE_STATIC_START;
-    public float DroneHealth = VehicleUpgradeSettingsRules.DEFAULT_DRONE_HEALTH;
-    public float ZapEnergy = VehicleUpgradeSettingsRules.DEFAULT_ZAP_ENERGY;
-    public float ZapCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_ZAP_COOLDOWN_SECONDS;
-    public float ZapRadius = VehicleUpgradeSettingsRules.DEFAULT_ZAP_RADIUS;
+    public float DroneLaunchEnergy = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LAUNCH_ENERGY;
+    public float DroneLifetimeSeconds = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LIFETIME_SECONDS;
+    public float DroneCooldownSeconds = VehicleUpgradeSettingsRules.DEFAULT_DRONE_COOLDOWN_SECONDS;
 
     // feature group 3: extra module slots
 

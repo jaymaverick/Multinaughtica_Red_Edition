@@ -94,10 +94,9 @@ public class VehicleUpgradesDocsTest
             (nameof(options.DroneSpeedFactor), Text(options.DroneSpeedFactor), $"{Text(MIN_DRONE_SPEED_FACTOR)} to {Text(MAX_DRONE_SPEED_FACTOR)}"),
             (nameof(options.DroneRange), Text(options.DroneRange), $"{Text(MIN_DRONE_RANGE)} to {Text(MAX_DRONE_RANGE)}"),
             (nameof(options.DroneStaticStart), Text(options.DroneStaticStart), $"{Text(MIN_DRONE_STATIC_START)} to {Text(MAX_DRONE_STATIC_START)}"),
-            (nameof(options.DroneHealth), Text(options.DroneHealth), $"{Text(MIN_DRONE_HEALTH)} to {Text(MAX_DRONE_HEALTH)}"),
-            (nameof(options.ZapEnergy), Text(options.ZapEnergy), $"{Text(MIN_ZAP_ENERGY)} to {Text(MAX_ZAP_ENERGY)}"),
-            (nameof(options.ZapCooldownSeconds), Text(options.ZapCooldownSeconds), $"{Text(MIN_ZAP_COOLDOWN_SECONDS)} to {Text(MAX_ZAP_COOLDOWN_SECONDS)}"),
-            (nameof(options.ZapRadius), Text(options.ZapRadius), $"{Text(MIN_ZAP_RADIUS)} to {Text(MAX_ZAP_RADIUS)}"),
+            (nameof(options.DroneLaunchEnergy), Text(options.DroneLaunchEnergy), $"{Text(MIN_DRONE_LAUNCH_ENERGY)} to {Text(MAX_DRONE_LAUNCH_ENERGY)}"),
+            (nameof(options.DroneLifetimeSeconds), Text(options.DroneLifetimeSeconds), $"{Text(MIN_DRONE_LIFETIME_SECONDS)} to {Text(MAX_DRONE_LIFETIME_SECONDS)}"),
+            (nameof(options.DroneCooldownSeconds), Text(options.DroneCooldownSeconds), $"{Text(MIN_DRONE_COOLDOWN_SECONDS)} to {Text(MAX_DRONE_COOLDOWN_SECONDS)}"),
             (nameof(options.ExtraModuleSlots), options.ExtraModuleSlots.ToString(CultureInfo.InvariantCulture), $"{ExtraModuleSlotRules.MIN_EXTRA} to {ExtraModuleSlotRules.MAX_EXTRA}")
         ];
 
@@ -144,10 +143,9 @@ public class VehicleUpgradesDocsTest
                      (nameof(SubnauticaServerOptions.DroneSpeedFactor), MIN_DRONE_SPEED_FACTOR, MAX_DRONE_SPEED_FACTOR),
                      (nameof(SubnauticaServerOptions.DroneRange), MIN_DRONE_RANGE, MAX_DRONE_RANGE),
                      (nameof(SubnauticaServerOptions.DroneStaticStart), MIN_DRONE_STATIC_START, MAX_DRONE_STATIC_START),
-                     (nameof(SubnauticaServerOptions.DroneHealth), MIN_DRONE_HEALTH, MAX_DRONE_HEALTH),
-                     (nameof(SubnauticaServerOptions.ZapEnergy), MIN_ZAP_ENERGY, MAX_ZAP_ENERGY),
-                     (nameof(SubnauticaServerOptions.ZapCooldownSeconds), MIN_ZAP_COOLDOWN_SECONDS, MAX_ZAP_COOLDOWN_SECONDS),
-                     (nameof(SubnauticaServerOptions.ZapRadius), MIN_ZAP_RADIUS, MAX_ZAP_RADIUS),
+                     (nameof(SubnauticaServerOptions.DroneLaunchEnergy), MIN_DRONE_LAUNCH_ENERGY, MAX_DRONE_LAUNCH_ENERGY),
+                     (nameof(SubnauticaServerOptions.DroneLifetimeSeconds), MIN_DRONE_LIFETIME_SECONDS, MAX_DRONE_LIFETIME_SECONDS),
+                     (nameof(SubnauticaServerOptions.DroneCooldownSeconds), MIN_DRONE_COOLDOWN_SECONDS, MAX_DRONE_COOLDOWN_SECONDS),
                      (nameof(SubnauticaServerOptions.ExtraModuleSlots), ExtraModuleSlotRules.MIN_EXTRA, ExtraModuleSlotRules.MAX_EXTRA)
                  })
         {

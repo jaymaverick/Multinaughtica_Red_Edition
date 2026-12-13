@@ -4,10 +4,10 @@ using UnityEngine;
 namespace NitroxClient.MonoBehaviours.Cyclops;
 
 /// <summary>
-/// What a zap of the Scout Drone looks like (docs/coop/VEHICLE_UPGRADES.md, station 4): a flash of blue-white light and a few jagged arcs of lightning from the drone out to the radius of the zap, for about half a
-/// second. Built from a light and line renderers at run time (no prefab of the game is needed, so it cannot fail to load); it only shows, the effect on the creatures is <c>DroneZap</c>'s. Every client plays it.
+/// What the end of a Scout Drone looks like (docs/coop/VEHICLE_UPGRADES.md, station 4): it self-destructs in a flash of blue-white light and a few short jagged arcs, for about half a second. Built from a light and line
+/// renderers at run time (no prefab of the game is needed, so it cannot fail to load). It only shows: it hurts nothing. Every client plays it where its copy of the drone was.
 /// </summary>
-public class DroneZapEffect : MonoBehaviour
+public class DroneBurstEffect : MonoBehaviour
 {
     private const float LIFETIME = 0.55f;
     private const int ARC_COUNT = 9;
@@ -23,14 +23,14 @@ public class DroneZapEffect : MonoBehaviour
     /// <summary>Plays the effect at <paramref name="centre" />, reaching out to <paramref name="radius" />.</summary>
     public static void Play(Vector3 centre, float radius)
     {
-        GameObject effect = new("NitroxDroneZapEffect");
+        GameObject effect = new("NitroxDroneBurstEffect");
         effect.transform.position = centre;
-        effect.AddComponent<DroneZapEffect>().Begin(radius);
+        effect.AddComponent<DroneBurstEffect>().Begin(radius);
     }
 
-    private void Begin(float zapRadius)
+    private void Begin(float burstRadius)
     {
-        radius = zapRadius;
+        radius = burstRadius;
         born = Time.time;
         try
         {

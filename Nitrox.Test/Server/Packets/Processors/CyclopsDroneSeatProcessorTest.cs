@@ -23,39 +23,45 @@ using Nitrox.Server.Subnautica.Models.Packets.Core;
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
 /// <summary>
-///     The drone console on the server (feature group 3, station 4): one operator per Cyclops, the first request wins, a player sits at one console at a time, only a player aboard can sit, and the seat ends for everybody
-///     when the operator leaves the console or the Cyclops, dies, disconnects or the Cyclops is destroyed. A joiner is told who sits where.
+///     The launches of the Scout Drone on the server (feature group 3, station 4): a player aboard asks, the server checks the seat and the cooldown and asks the Cyclops' simulator to pay; only a paid launch flies, and
+///     everybody is told with its time. One drone per Cyclops, one per player; it ends when the pilot leaves the console, when its time is up (the pilot's client says so, or the server itself after a grace), when the pilot
+///     leaves the Cyclops, dies or disconnects, or when the Cyclops is destroyed, and a drone that flew starts the cooldown of its Cyclops. A joiner is told of the drones that fly and the cooldowns.
 /// </summary>
 [TestClass]
 public class CyclopsDroneSeatProcessorTest
 {
     private RecordingPacketSender packetSender = null!;
     private EntityRegistry entityRegistry = null!;
+    private SimulationOwnershipData ownership = null!;
     private SubnauticaServerOptions serverOptions = null!;
     private CyclopsDroneArbiter arbiter = null!;
     private CyclopsDroneSeatProcessor processor = null!;
     private Player alice = null!;
     private Player bob = null!;
+    private Player simulator = null!;
     private VehicleEntity cyclops = null!;
     private VehicleEntity secondCyclops = null!;
     private VehicleEntity seamoth = null!;
+    private long clock;
 
     [TestInitialize]
     public void Init()
     {
         packetSender = new RecordingPacketSender();
         entityRegistry = new EntityRegistry(NullLogger<EntityRegistry>.Instance);
+        ownership = new SimulationOwnershipData();
         serverOptions = new SubnauticaServerOptions();
-        arbiter = new CyclopsDroneArbiter(packetSender);
-        processor = new CyclopsDroneSeatProcessor(arbiter, entityRegistry, Options.Create(serverOptions), NullLogger<CyclopsDroneSeatProcessor>.Instance);
+        clock = 1_000_000;
+        arbiter = new CyclopsDroneArbiter(packetSender) { Clock = () => clock };
+        processor = new CyclopsDroneSeatProcessor(arbiter, ownership, entityRegistry, Options.Create(serverOptions), NullLogger<CyclopsDroneSeatProcessor>.Instance);
         cyclops = AddVehicle("Cyclops");
         secondCyclops = AddVehicle("Cyclops");
         seamoth = AddVehicle("Seamoth");
         alice = CreatePlayer(1, cyclops.Id);
         bob = CreatePlayer(2, cyclops.Id);
-        // a seat needs a drone in the dock: both Cyclopses have one
-        arbiter.Load(cyclops.Id, new NitroxId());
-        arbiter.Load(secondCyclops.Id, new NitroxId());
+        simulator = CreatePlayer(3, cyclops.Id);
+        ownership.TryToAcquire(cyclops.Id, simulator, SimulationLockType.EXCLUSIVE);
+        ownership.TryToAcquire(secondCyclops.Id, simulator, SimulationLockType.EXCLUSIVE);
     }
 
     private VehicleEntity AddVehicle(string tech)
@@ -69,221 +75,250 @@ public class CyclopsDroneSeatProcessorTest
 
     private CyclopsDroneSeat LastToAll() => (CyclopsDroneSeat)packetSender.SentToAll[^1];
 
-    // ---- taking the seat
+    private CyclopsDroneSeat LastTo(Player player) => (CyclopsDroneSeat)packetSender.Sent.Last(sent => sent.SessionId == player.SessionId).Packet;
+
+    private Task Pay(Player pilot, NitroxId cyclopsId, CyclopsDroneSeatReason answer = CyclopsDroneSeatReason.None, Player? from = null) =>
+        Send(from ?? simulator, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, cyclopsId, pilot.SessionId, string.Empty, answer));
+
+    /// <summary>The player asks and the simulator pays: the drone flies.</summary>
+    private async Task Launch(Player pilot, NitroxId? cyclopsId = null)
+    {
+        await Send(pilot, CyclopsDroneSeat.Take(cyclopsId ?? cyclops.Id));
+        await Pay(pilot, cyclopsId ?? cyclops.Id);
+    }
+
+    // ---- the launch
 
     [TestMethod]
-    public async Task TheFirstPlayerToAskSitsAndEverybodyIsToldWithTheNameFromTheServer()
+    public async Task ALaunchIsPaidByTheSimulatorFirstAndThenEverybodyIsToldWithItsTime()
     {
         // the packet claims to be Bob with another name: the server uses the connection
         await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Take, cyclops.Id, bob.SessionId, "Mallory", CyclopsDroneSeatReason.None));
+
+        packetSender.SentToAll.Should().BeEmpty("nothing flies before it is paid");
+        CyclopsDroneSeat ask = LastTo(simulator);
+        ask.Message.Should().Be(CyclopsDroneSeatMessage.Pay);
+        ask.SessionId.Should().Be(alice.SessionId, "the simulator is told whose launch it pays");
+        arbiter.IsOperator(alice.SessionId, cyclops.Id).Should().BeTrue("the seat is held while it is paid");
+        arbiter.IsFlying(alice.SessionId, cyclops.Id).Should().BeFalse();
+
+        await Pay(alice, cyclops.Id);
 
         packetSender.SentToAll.Should().ContainSingle();
         CyclopsDroneSeat told = LastToAll();
         told.Message.Should().Be(CyclopsDroneSeatMessage.Seated);
         told.SessionId.Should().Be(alice.SessionId);
         told.PlayerName.Should().Be(alice.Name);
-        told.CyclopsId.Should().Be(cyclops.Id);
-        arbiter.IsOperator(alice.SessionId, cyclops.Id).Should().BeTrue();
-        arbiter.IsOperator(bob.SessionId, cyclops.Id).Should().BeFalse();
+        told.Seconds.Should().Be(serverOptions.DroneLifetimeSeconds);
+        arbiter.IsFlying(alice.SessionId, cyclops.Id).Should().BeTrue();
     }
 
     [TestMethod]
-    public async Task ASecondPlayerIsDeniedAndToldWhoSits()
+    public async Task TheDefaultsAreFiftyEnergyNinetySecondsAndAMinuteOfCooldown()
+    {
+        serverOptions.DroneLaunchEnergy.Should().Be(50f);
+        serverOptions.DroneLifetimeSeconds.Should().Be(90f);
+        serverOptions.DroneCooldownSeconds.Should().Be(60f);
+        await Task.CompletedTask;
+    }
+
+    [TestMethod]
+    public async Task ALaunchTheSimulatorCannotPayIsGivenUpAndThePilotIsToldWhy()
     {
         await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        packetSender.SentToAll.Clear();
+        await Pay(alice, cyclops.Id, CyclopsDroneSeatReason.NoPower);
+
+        packetSender.SentToAll.Should().BeEmpty();
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.NoPower);
+        arbiter.Count.Should().Be(0);
+        arbiter.CooldownLeft(cyclops.Id).Should().Be(0f, "a launch that never flew starts no cooldown");
+    }
+
+    [TestMethod]
+    public async Task OnlyTheSimulatorThatWasAskedCanPayAndOnlyOnce()
+    {
+        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+
+        await Pay(alice, cyclops.Id, from: bob);
+        await Pay(alice, cyclops.Id, from: alice);
+        packetSender.SentToAll.Should().BeEmpty("only the client that was asked pays");
+
+        await Pay(alice, cyclops.Id);
+        await Pay(alice, cyclops.Id);
+        packetSender.SentToAll.Should().ContainSingle("a second answer changes nothing");
+    }
+
+    [TestMethod]
+    public async Task APaymentThatComesTooLateIsDroppedAndTheServerGivesTheLaunchUp()
+    {
+        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        clock += ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS + 1;
+
+        await arbiter.SweepAsync();
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.NoAnswer);
+        arbiter.Count.Should().Be(0);
+
+        await Pay(alice, cyclops.Id);
+        packetSender.SentToAll.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task NobodySimulatingTheCyclopsMeansNoLaunch()
+    {
+        ownership.RevokeIfOwner(cyclops.Id, simulator);
+
+        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.NoSimulator);
+        arbiter.Count.Should().Be(0);
+    }
+
+    [TestMethod]
+    public async Task ASecondPlayerIsDeniedAndToldWhoFlies()
+    {
+        await Launch(alice);
+        packetSender.Sent.Clear();
 
         await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
 
-        packetSender.SentToAll.Should().BeEmpty();
-        packetSender.Sent.Should().ContainSingle().Which.SessionId.Should().Be(bob.SessionId);
-        CyclopsDroneSeat denied = (CyclopsDroneSeat)packetSender.Sent[0].Packet;
+        CyclopsDroneSeat denied = LastTo(bob);
         denied.Message.Should().Be(CyclopsDroneSeatMessage.Denied);
         denied.Reason.Should().Be(CyclopsDroneSeatReason.Occupied);
-        denied.SessionId.Should().Be(alice.SessionId, "the occupant");
+        denied.SessionId.Should().Be(alice.SessionId, "the pilot");
         denied.PlayerName.Should().Be(alice.Name);
     }
 
     [TestMethod]
-    public async Task ThePlayerWhoSitsAsksAgainAndIsToldAgainAloneWithoutLosingTheSeat()
+    public async Task ThePilotWhoAsksAgainIsToldAgainAloneWithTheTimeLeft()
     {
+        await Launch(alice);
+        clock += 30_000;
+        packetSender.SentToAll.Clear();
+
         await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        packetSender.Sent.Clear();
 
-        for (int i = 0; i < 5; i++)
-        {
-            await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        }
-
-        packetSender.SentToAll.Should().ContainSingle("only the first grant is broadcast: a client that asks in a loop cannot make the server send packets to everybody");
-        packetSender.Sent.Should().HaveCount(5).And.OnlyContain(sent => sent.SessionId == alice.SessionId);
-        ((CyclopsDroneSeat)packetSender.Sent[0].Packet).Message.Should().Be(CyclopsDroneSeatMessage.Seated);
-        arbiter.IsOperator(alice.SessionId, cyclops.Id).Should().BeTrue();
-        arbiter.Count.Should().Be(1);
+        packetSender.SentToAll.Should().BeEmpty("a client that asks in a loop cannot make the server send packets to everybody");
+        LastTo(alice).Message.Should().Be(CyclopsDroneSeatMessage.Seated);
+        LastTo(alice).Seconds.Should().BeApproximately(60f, 0.01f);
     }
 
     [TestMethod]
-    public async Task APlayerSitsAtOneConsoleAtATime()
+    public async Task APlayerFliesOneDroneAtATime()
     {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        await Launch(alice);
         alice.SubRootId = Optional.Of(secondCyclops.Id);
-        packetSender.Sent.Clear();
 
         await Send(alice, CyclopsDroneSeat.Take(secondCyclops.Id));
 
-        ((CyclopsDroneSeat)packetSender.Sent.Should().ContainSingle().Subject.Packet).Reason.Should().Be(CyclopsDroneSeatReason.SeatedElsewhere);
-        arbiter.IsOperator(alice.SessionId, secondCyclops.Id).Should().BeFalse();
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.SeatedElsewhere);
     }
 
     [TestMethod]
-    public async Task OnlyAPlayerAboardTheCyclopsCanSit()
+    public async Task OnlyAPlayerAboardTheCyclopsCanLaunch()
     {
-        Player swimmer = CreatePlayer(3, null);
-        Player elsewhere = CreatePlayer(4, secondCyclops.Id);
+        Player outside = CreatePlayer(5, null);
+        await Send(outside, CyclopsDroneSeat.Take(cyclops.Id));
+        LastTo(outside).Reason.Should().Be(CyclopsDroneSeatReason.NotAboard);
 
-        await Send(swimmer, CyclopsDroneSeat.Take(cyclops.Id));
+        Player elsewhere = CreatePlayer(6, secondCyclops.Id);
         await Send(elsewhere, CyclopsDroneSeat.Take(cyclops.Id));
-
-        packetSender.SentToAll.Should().BeEmpty();
-        packetSender.Sent.Should().HaveCount(2);
-        packetSender.Sent.Select(sent => ((CyclopsDroneSeat)sent.Packet).Reason).Should().OnlyContain(reason => reason == CyclopsDroneSeatReason.NotAboard);
+        LastTo(elsewhere).Reason.Should().Be(CyclopsDroneSeatReason.NotAboard);
         arbiter.Count.Should().Be(0);
     }
 
     [TestMethod]
-    public async Task OnlyALiveCyclopsWithTheUpgradesOnHasAConsole()
+    public async Task OnlyALiveCyclopsWithTheUpgradesOnHasADroneBay()
     {
-        Player onSeamoth = CreatePlayer(3, seamoth.Id);
-        await Send(onSeamoth, CyclopsDroneSeat.Take(seamoth.Id));
+        Player inSeamoth = CreatePlayer(5, seamoth.Id);
+        await Send(inSeamoth, CyclopsDroneSeat.Take(seamoth.Id));
+        LastTo(inSeamoth).Reason.Should().Be(CyclopsDroneSeatReason.Unavailable);
+
         cyclops.Metadata = new CyclopsMetadata(false, false, false, false, 0, 100, true);
         await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.Unavailable);
+
         cyclops.Metadata = null;
         serverOptions.VehicleUpgrades = false;
         await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-
-        packetSender.SentToAll.Should().BeEmpty();
-        packetSender.Sent.Should().HaveCount(3);
-        packetSender.Sent.Select(sent => ((CyclopsDroneSeat)sent.Packet).Reason).Should().OnlyContain(reason => reason == CyclopsDroneSeatReason.Unavailable);
-    }
-
-    [TestMethod]
-    public async Task APlayerWhoseSessionIsGoneIsIgnored()
-    {
-        // the session cleaner has run already: the player is offline (a player that is offline has the server's session, which is no player) when their request arrives. The guard for a player who goes
-        // offline in the middle of a request (after the aboard check, before the seat is written) has no seam to be tested through; it is the one of the rider bar's processor.
-        Player gone = CreatePlayer(5, cyclops.Id);
-        gone.IsOnline = false;
-
-        await Send(gone, CyclopsDroneSeat.Take(cyclops.Id));
-
+        LastTo(alice).Reason.Should().Be(CyclopsDroneSeatReason.Unavailable);
         arbiter.Count.Should().Be(0);
-        packetSender.SentToAll.Should().BeEmpty();
-        packetSender.Sent.Should().BeEmpty();
     }
 
-    // ---- the hooks of the other processors, through the processors
+    // ---- the end and the cooldown
 
     [TestMethod]
-    public async Task TheDeathOfTheDroneEndsTheSeatThroughTheDeathProcessor()
+    public async Task ThePilotEndsTheDroneEverybodyIsToldAndTheCooldownStarts()
     {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        packetSender.SentToAll.Clear();
-        PlayerDeathEventProcessor death = new(Options.Create(serverOptions), new CyclopsGunnerArbiter(packetSender), new CyclopsEngineerArbiter(packetSender), arbiter);
-
-        await death.Process(new AuthProcessorContext(alice, packetSender), new PlayerDeathEvent(alice.SessionId, NitroxVector3.Zero));
-
-        arbiter.Count.Should().Be(0);
-        CyclopsDroneSeat told = LastToAll();
-        told.Message.Should().Be(CyclopsDroneSeatMessage.Released);
-        told.Reason.Should().Be(CyclopsDroneSeatReason.Died);
-        told.SessionId.Should().Be(alice.SessionId);
-    }
-
-    [TestMethod]
-    public async Task ANewSeatNeedsADroneInTheBay()
-    {
-        CyclopsDroneArbiter empty = new(packetSender);
-        CyclopsDroneSeatProcessor withoutDrone = new(empty, entityRegistry, Options.Create(serverOptions), NullLogger<CyclopsDroneSeatProcessor>.Instance);
-
-        await withoutDrone.Process(new AuthProcessorContext(alice, packetSender), CyclopsDroneSeat.Take(cyclops.Id));
-
-        empty.Count.Should().Be(0);
-        packetSender.SentToAll.Should().BeEmpty();
-        CyclopsDroneSeat told = (CyclopsDroneSeat)packetSender.Sent.Single().Packet;
-        told.Message.Should().Be(CyclopsDroneSeatMessage.Denied);
-        told.Reason.Should().Be(CyclopsDroneSeatReason.Unavailable);
-
-        // the drone of the bay that is out flying or adrift is flown from the console too, from where it is (the operator who left the console, or died, left it out)
-        NitroxId droneId = new();
-        empty.Load(cyclops.Id, droneId);
-        empty.SetDocked(cyclops.Id, droneId, false);
-        packetSender.Sent.Clear();
-        await withoutDrone.Process(new AuthProcessorContext(alice, packetSender), CyclopsDroneSeat.Take(cyclops.Id));
-        empty.Count.Should().Be(1);
-        empty.IsOperator(alice.SessionId, cyclops.Id).Should().BeTrue();
-        ((CyclopsDroneSeat)packetSender.SentToAll[^1]).Message.Should().Be(CyclopsDroneSeatMessage.Seated);
-    }
-
-    [TestMethod]
-    public async Task TheOperatorWhoseDroneIsOutCanAskAgainForTheSeatTheyHave()
-    {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        arbiter.TryGetDrone(cyclops.Id, out NitroxId? droneId, out _).Should().BeTrue();
-        arbiter.SetDocked(cyclops.Id, droneId!, false);
-        packetSender.Sent.Clear();
-        packetSender.SentToAll.Clear();
-
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-
-        ((CyclopsDroneSeat)packetSender.Sent.Single().Packet).Message.Should().Be(CyclopsDroneSeatMessage.Seated, "a stale client is told again, alone");
-        packetSender.SentToAll.Should().BeEmpty();
-    }
-
-    // ---- leaving
-
-    [TestMethod]
-    public async Task OnlyTheDroneCanLeaveAndEverybodyIsToldWhy()
-    {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        await Launch(alice);
         packetSender.SentToAll.Clear();
 
         await Send(bob, CyclopsDroneSeat.Leave(cyclops.Id));
-        packetSender.SentToAll.Should().BeEmpty("somebody else's leave changes nothing");
-        arbiter.IsOperator(alice.SessionId, cyclops.Id).Should().BeTrue();
+        packetSender.SentToAll.Should().BeEmpty("only the pilot ends the drone");
 
-        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id));
-
+        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id, CyclopsDroneSeatReason.TimeUp));
         CyclopsDroneSeat told = LastToAll();
         told.Message.Should().Be(CyclopsDroneSeatMessage.Released);
-        told.Reason.Should().Be(CyclopsDroneSeatReason.Left);
-        told.SessionId.Should().Be(alice.SessionId);
+        told.Reason.Should().Be(CyclopsDroneSeatReason.TimeUp);
+        told.Seconds.Should().Be(serverOptions.DroneCooldownSeconds);
         arbiter.Count.Should().Be(0);
+
         await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
-        arbiter.IsOperator(bob.SessionId, cyclops.Id).Should().BeTrue("the console is free again");
+        LastTo(bob).Reason.Should().Be(CyclopsDroneSeatReason.Cooldown);
+        LastTo(bob).Seconds.Should().BeApproximately(serverOptions.DroneCooldownSeconds, 0.01f);
+
+        clock += (long)(serverOptions.DroneCooldownSeconds * 1000f);
+        await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
+        LastTo(simulator).Message.Should().Be(CyclopsDroneSeatMessage.Pay, "the cooldown is over");
     }
 
     [TestMethod]
-    public async Task AClientCannotSendTheServersOwnMessagesOrNothingAtAll()
+    public async Task TheCooldownIsPerCyclops()
     {
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, cyclops.Id, bob.SessionId, "Bob", CyclopsDroneSeatReason.None));
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Released, cyclops.Id, bob.SessionId, "Bob", CyclopsDroneSeatReason.Died));
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Denied, cyclops.Id, bob.SessionId, "Bob", CyclopsDroneSeatReason.Occupied));
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Unknown, cyclops.Id, default, string.Empty, CyclopsDroneSeatReason.None));
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Take, null!, default, string.Empty, CyclopsDroneSeatReason.None));
-        await Send(alice, new CyclopsDroneSeat(CyclopsDroneSeatMessage.Leave, null!, default, string.Empty, CyclopsDroneSeatReason.None));
+        await Launch(alice);
+        await Send(alice, CyclopsDroneSeat.Leave(cyclops.Id));
+        Player onSecond = CreatePlayer(7, secondCyclops.Id);
 
-        packetSender.Sent.Should().BeEmpty();
+        await Launch(onSecond, secondCyclops.Id);
+
+        arbiter.IsFlying(onSecond.SessionId, secondCyclops.Id).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public async Task TheServerEndsADroneWhosePilotNeverSaysItsTimeIsUp()
+    {
+        await Launch(alice);
+        packetSender.SentToAll.Clear();
+
+        clock += (long)(serverOptions.DroneLifetimeSeconds * 1000f) + ScoutDroneRules.SERVER_GRACE_MILLISECONDS;
+        await arbiter.SweepAsync();
+        packetSender.SentToAll.Should().BeEmpty("the grace is not over yet");
+        arbiter.IsFlying(alice.SessionId, cyclops.Id).Should().BeTrue();
+
+        clock += 1;
+        arbiter.IsFlying(alice.SessionId, cyclops.Id).Should().BeFalse("a pose of a drone past its time is not passed on");
+        await arbiter.SweepAsync();
+        LastToAll().Reason.Should().Be(CyclopsDroneSeatReason.TimeUp);
+        arbiter.Count.Should().Be(0);
+        arbiter.CooldownLeft(cyclops.Id).Should().BeGreaterThan(0f);
+    }
+
+    [TestMethod]
+    public async Task AClientCannotSendTheServersOwnMessages()
+    {
+        foreach (CyclopsDroneSeatMessage message in new[] { CyclopsDroneSeatMessage.Seated, CyclopsDroneSeatMessage.Released, CyclopsDroneSeatMessage.Denied, CyclopsDroneSeatMessage.Pay, CyclopsDroneSeatMessage.Cooldown, CyclopsDroneSeatMessage.Unknown })
+        {
+            await Send(alice, new CyclopsDroneSeat(message, cyclops.Id, alice.SessionId, alice.Name, CyclopsDroneSeatReason.None, 999f));
+        }
+
         packetSender.SentToAll.Should().BeEmpty();
-        packetSender.SentToOthers.Should().BeEmpty();
+        packetSender.Sent.Should().BeEmpty();
         arbiter.Count.Should().Be(0);
     }
 
-    // ---- every other way a seat ends
-
     [TestMethod]
-    public async Task TheSeatEndsWhenTheDroneDisconnectsAndTheOthersAreTold()
+    public async Task TheDroneEndsWhenThePilotDisconnectsAndTheOthersAreTold()
     {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        await Launch(alice);
         packetSender.SentToAll.Clear();
 
         await arbiter.OnEventAsync(new ISessionCleaner.Args(new SessionManager.Session(alice.SessionId, new IPEndPoint(IPAddress.Loopback, 1)), 1));
@@ -297,49 +332,52 @@ public class CyclopsDroneSeatProcessorTest
     }
 
     [TestMethod]
-    public async Task TheSeatEndsWhenTheDroneDiesLeavesTheCyclopsOrTheCyclopsIsDestroyed()
+    public async Task TheDroneEndsWhenThePilotDiesLeavesTheCyclopsOrTheCyclopsIsDestroyed()
     {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        packetSender.SentToAll.Clear();
-
+        await Launch(alice);
         await arbiter.BroadcastEndedAsync(arbiter.ReleaseSession(alice.SessionId), CyclopsDroneSeatReason.Died);
         LastToAll().Reason.Should().Be(CyclopsDroneSeatReason.Died);
         arbiter.Count.Should().Be(0);
         arbiter.ReleaseSession(alice.SessionId).Should().BeEmpty("nothing to release twice");
 
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
+        clock += 120_000;
+        await Launch(alice);
         arbiter.PlayerMoved(alice.SessionId, Optional.Of(cyclops.Id)).Should().BeEmpty("still in the Cyclops");
         await arbiter.BroadcastEndedAsync(arbiter.PlayerMoved(alice.SessionId, Optional.Empty), CyclopsDroneSeatReason.LeftCyclops);
         LastToAll().Reason.Should().Be(CyclopsDroneSeatReason.LeftCyclops);
         arbiter.Count.Should().Be(0);
 
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        arbiter.PlayerMoved(alice.SessionId, Optional.Of(secondCyclops.Id)).Should().ContainSingle("another Cyclops is not this one");
-
-        await Send(bob, CyclopsDroneSeat.Take(cyclops.Id));
+        clock += 120_000;
+        await Launch(bob);
         await arbiter.BroadcastEndedAsync(arbiter.CyclopsGone(cyclops.Id), CyclopsDroneSeatReason.CyclopsDestroyed);
         LastToAll().Reason.Should().Be(CyclopsDroneSeatReason.CyclopsDestroyed);
         LastToAll().SessionId.Should().Be(bob.SessionId);
         arbiter.Count.Should().Be(0);
-        arbiter.CyclopsGone(cyclops.Id).Should().BeEmpty();
+        arbiter.CooldownLeft(cyclops.Id).Should().Be(0f, "a destroyed Cyclops keeps no cooldown");
     }
 
     [TestMethod]
-    public async Task APlayerWhoJoinsIsToldWhoSitsAtEveryConsoleThatIsTaken()
+    public async Task APlayerWhoJoinsIsToldOfTheDronesThatFlyAndTheCooldowns()
     {
-        await Send(alice, CyclopsDroneSeat.Take(cyclops.Id));
-        await Send(CreatePlayer(7, secondCyclops.Id), CyclopsDroneSeat.Take(secondCyclops.Id));
+        await Launch(alice);
+        Player onSecond = CreatePlayer(7, secondCyclops.Id);
+        await Launch(onSecond, secondCyclops.Id);
+        await Send(onSecond, CyclopsDroneSeat.Leave(secondCyclops.Id));
+        clock += 10_000;
         packetSender.Sent.Clear();
         SessionId joiner = (ushort)9;
 
         await arbiter.SendSnapshotAsync(joiner);
 
-        packetSender.Sent.Should().HaveCount(4, "the two seats and the state of the two bays").And.OnlyContain(sent => sent.SessionId == joiner);
-        packetSender.Sent.Select(sent => sent.Packet).OfType<CyclopsDroneState>().Should().HaveCount(2);
-        List<CyclopsDroneSeat> told = packetSender.Sent.Select(sent => sent.Packet).OfType<CyclopsDroneSeat>().ToList();
-        told.Should().OnlyContain(seat => seat.Message == CyclopsDroneSeatMessage.Seated);
-        told.Select(seat => seat.CyclopsId).Should().BeEquivalentTo([cyclops.Id, secondCyclops.Id]);
-        told.Single(seat => seat.CyclopsId.Equals(cyclops.Id)).PlayerName.Should().Be(alice.Name);
+        packetSender.Sent.Should().HaveCount(2).And.OnlyContain(sent => sent.SessionId == joiner);
+        List<CyclopsDroneSeat> told = packetSender.Sent.Select(sent => (CyclopsDroneSeat)sent.Packet).ToList();
+        CyclopsDroneSeat flying = told.Single(seat => seat.Message == CyclopsDroneSeatMessage.Seated);
+        flying.CyclopsId.Should().Be(cyclops.Id);
+        flying.PlayerName.Should().Be(alice.Name);
+        flying.Seconds.Should().BeApproximately(serverOptions.DroneLifetimeSeconds - 10f, 0.01f);
+        CyclopsDroneSeat cooling = told.Single(seat => seat.Message == CyclopsDroneSeatMessage.Cooldown);
+        cooling.CyclopsId.Should().Be(secondCyclops.Id);
+        cooling.Seconds.Should().BeApproximately(serverOptions.DroneCooldownSeconds - 10f, 0.01f);
     }
 
     [TestMethod]
@@ -350,15 +388,21 @@ public class CyclopsDroneSeatProcessorTest
     }
 
     [TestMethod]
-    public void TheSeatPacketSurvivesTheSerializer()
+    public void TheSeatAndPosePacketsSurviveTheSerializer()
     {
         Packet.InitSerializer();
-        CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Denied, new NitroxId(), (SessionId)(ushort)4, "Alice", CyclopsDroneSeatReason.Occupied);
+        CyclopsDroneSeat packet = new(CyclopsDroneSeatMessage.Released, new NitroxId(), (SessionId)(ushort)4, "Alice", CyclopsDroneSeatReason.TimeUp, 60f);
 
         CyclopsDroneSeat received = (CyclopsDroneSeat)Packet.Deserialize(packet.Serialize());
 
         received.Should().BeEquivalentTo(packet);
         new CyclopsDroneSeat(CyclopsDroneSeatMessage.Take, new NitroxId(), default, null!, CyclopsDroneSeatReason.None).PlayerName.Should().BeEmpty("a name is never null");
+        new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, float.NaN).Seconds.Should().Be(0f);
+        new CyclopsDroneSeat(CyclopsDroneSeatMessage.Seated, new NitroxId(), default, "A", CyclopsDroneSeatReason.None, -4f).Seconds.Should().Be(0f);
+
+        CyclopsDronePose pose = new(new NitroxId(), new NitroxVector3(1f, -20f, 3f), NitroxQuaternion.Identity, true);
+        CyclopsDronePose poseReceived = (CyclopsDronePose)Packet.Deserialize(pose.Serialize());
+        poseReceived.Should().BeEquivalentTo(pose);
     }
 
     private static Player CreatePlayer(ushort sessionId, NitroxId? subRoot)

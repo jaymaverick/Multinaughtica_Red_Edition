@@ -127,7 +127,6 @@ public class CyclopsNavChangedProcessorTest
 
     private void SeatOperator(Player player, VehicleEntity on)
     {
-        droneArbiter.Load(on.Id, new NitroxId());
         droneArbiter.TrySit(on.Id, player.SessionId, player.Name, out _);
     }
 

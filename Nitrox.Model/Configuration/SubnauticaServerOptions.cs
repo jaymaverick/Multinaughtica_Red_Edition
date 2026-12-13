@@ -173,17 +173,14 @@ public sealed partial class SubnauticaServerOptions
     [PropertyDescription("Share of the scout drone's range at which the static begins to cover the picture (0.5 is from half the range). Allowed 0.1 to 0.95; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
     public float DroneStaticStart { get; set; } = 0.5f;
 
-    [PropertyDescription("Health of a scout drone (the game's camera drone has 400, a Seamoth 200); creatures that bite it take it down. Allowed 20 to 400; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
-    public float DroneHealth { get; set; } = 100f;
+    [PropertyDescription("Energy, in units of the Cyclops' power, that one launch of the scout drone takes (the player whose game runs the Cyclops pays it; free in creative). Allowed 0 to 500; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
+    public float DroneLaunchEnergy { get; set; } = 50f;
 
-    [PropertyDescription("Energy that one zap of the scout drone takes from its battery (the battery holds 100). Allowed 0 to 100; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
-    public float ZapEnergy { get; set; } = 15f;
+    [PropertyDescription("Seconds that a scout drone flies before it self-destructs (a countdown shows on its screen, with a warning for the last 10). Allowed 15 to 600; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
+    public float DroneLifetimeSeconds { get; set; } = 90f;
 
-    [PropertyDescription("Seconds after a zap of the scout drone before it can zap again. Allowed 2 to 120; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
-    public float ZapCooldownSeconds { get; set; } = 12f;
-
-    [PropertyDescription("Metres around the scout drone that its zap reaches (it knocks Lava Larvae off the Cyclops hull and scares small creatures). Allowed 5 to 60; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
-    public float ZapRadius { get; set; } = 20f;
+    [PropertyDescription("Seconds after a scout drone ends (its time ran out or its pilot left the console) before the same Cyclops can launch the next one. Allowed 0 to 600; a number outside is clamped to the nearest limit and a value that is not a number uses the default.")]
+    public float DroneCooldownSeconds { get; set; } = 60f;
 
     // feature group 3: extra module slots
 

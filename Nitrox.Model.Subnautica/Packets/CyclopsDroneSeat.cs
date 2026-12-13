@@ -11,23 +11,38 @@ public enum CyclopsDroneSeatMessage : byte
     /// <summary>Not a message: the value of a field that was never filled in or a garbled packet. The server drops it.</summary>
     Unknown = 0,
 
-    /// <summary>Client to server: I want to sit at the drone console of this Cyclops.</summary>
+    /// <summary>Client to server: launch a drone from the console of this Cyclops (the launch is the seat: the player who launches flies it).</summary>
     Take = 1,
 
-    /// <summary>Client to server: I leave the console.</summary>
+    /// <summary>Client to server: I leave the console; the drone self-destructs (<see cref="CyclopsDroneSeat.Reason" /> may say <see cref="CyclopsDroneSeatReason.TimeUp" />).</summary>
     Leave = 2,
 
-    /// <summary>Server to everybody (the operator included): this player sits at the console now. Also what a player who joins is told, once for each console that is taken.</summary>
+    /// <summary>
+    /// Server to everybody (the pilot included): this player launched a drone and flies it for <see cref="CyclopsDroneSeat.Seconds" /> more seconds. Also what a player who joins is told, once for each drone that
+    /// flies.
+    /// </summary>
     Seated = 3,
 
-    /// <summary>Server to everybody (the operator included): this player does not sit at the console any more; <see cref="CyclopsDroneSeat.Reason" /> says why.</summary>
+    /// <summary>Server to everybody (the pilot included): the drone of this player is gone; <see cref="CyclopsDroneSeat.Reason" /> says why and <see cref="CyclopsDroneSeat.Seconds" /> is the cooldown that starts.</summary>
     Released = 4,
 
-    /// <summary>Server to the player who asked: you cannot sit there; <see cref="CyclopsDroneSeat.Reason" /> says why, and for <see cref="CyclopsDroneSeatReason.Occupied" /> the session and the name are the occupant's.</summary>
-    Denied = 5
+    /// <summary>
+    /// Server to the player who asked: no launch; <see cref="CyclopsDroneSeat.Reason" /> says why, for <see cref="CyclopsDroneSeatReason.Occupied" /> the session and the name are the pilot's, and for
+    /// <see cref="CyclopsDroneSeatReason.Cooldown" /> <see cref="CyclopsDroneSeat.Seconds" /> is what is left of it.
+    /// </summary>
+    Denied = 5,
+
+    /// <summary>Server to the player whose client simulates the Cyclops: pay the launch of <see cref="CyclopsDroneSeat.SessionId" /> and answer with <see cref="Paid" />.</summary>
+    Pay = 6,
+
+    /// <summary>The simulator to the server: the answer to <see cref="Pay" />; <see cref="CyclopsDroneSeatReason.None" /> means paid.</summary>
+    Paid = 7,
+
+    /// <summary>Server to a player who joins: the console of this Cyclops waits <see cref="CyclopsDroneSeat.Seconds" /> more seconds before the next launch.</summary>
+    Cooldown = 8
 }
 
-/// <summary>Why a seat was given up or refused.</summary>
+/// <summary>Why a flight ended or a launch was refused.</summary>
 public enum CyclopsDroneSeatReason : byte
 {
     None = 0,
@@ -45,15 +60,38 @@ public enum CyclopsDroneSeatReason : byte
     Occupied = 8,
     SeatedElsewhere = 9,
 
+    // 10 was "the drone of the bay was destroyed" (the drone was an item then); not used
+
     // for Released
-    /// <summary>The drone of the bay was destroyed (or taken out of the bay for good): there is nothing to fly.</summary>
-    DroneDestroyed = 10
+    /// <summary>The drone's time ran out: it self-destructed.</summary>
+    TimeUp = 11,
+
+    // for Denied (and, from the simulator, Paid)
+    /// <summary>The last drone of this Cyclops ended a moment ago: the next launch waits for <see cref="CyclopsDroneSeat.Seconds" />.</summary>
+    Cooldown = 12,
+
+    /// <summary>The Cyclops has not the energy that a launch costs.</summary>
+    NoPower = 13,
+
+    /// <summary>The Cyclops has no Drone Bay module (checked by the simulator, which can see the upgrade console).</summary>
+    NoModule = 14,
+
+    /// <summary>Nobody simulates the Cyclops, so nobody can pay for the launch.</summary>
+    NoSimulator = 15,
+
+    /// <summary>Another player's launch of this Cyclops is being paid right now.</summary>
+    Busy = 16,
+
+    /// <summary>The simulator did not answer in time.</summary>
+    NoAnswer = 17
 }
 
 /// <summary>
-/// Who sits at the drone console of a Cyclops (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): one player at a time, the first to ask wins, the seat is given up when the player leaves the console,
-/// leaves the Cyclops, dies, disconnects or the Cyclops is destroyed. The server keeps the seats (<c>CyclopsDroneArbiter</c>) and tells everybody, so that a player who joins later learns who sits where. The player's
-/// session and name are the server's own (taken from the connection), whatever a client wrote in them. Not saved with the world.
+/// The Scout Drone of a Cyclops (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): a player at the console asks to launch one (<see cref="CyclopsDroneSeatMessage.Take" />); the server checks the seat and the
+/// cooldown and asks the player whose client simulates the Cyclops to pay the energy (<see cref="CyclopsDroneSeatMessage.Pay" />, <see cref="CyclopsDroneSeatMessage.Paid" />), because only that client changes the
+/// Cyclops' energy; then it tells everybody that the drone flies (<see cref="CyclopsDroneSeatMessage.Seated" />, with its time). One drone per Cyclops; it ends when the pilot leaves the console, when its time runs out,
+/// when the pilot leaves the Cyclops, dies or disconnects, or when the Cyclops is destroyed (<see cref="CyclopsDroneSeatMessage.Released" />, with the cooldown). The player's session and name are the server's own (taken
+/// from the connection), whatever a client wrote in them. Not saved with the world.
 /// </summary>
 [Serializable]
 public class CyclopsDroneSeat : Packet
@@ -62,24 +100,28 @@ public class CyclopsDroneSeat : Packet
 
     public NitroxId CyclopsId { get; }
 
-    /// <summary>The operator. A client leaves it empty; the server fills it in.</summary>
+    /// <summary>The pilot. A client leaves it empty in a request; the server fills it in (and names the pilot in a <see cref="CyclopsDroneSeatMessage.Pay" />, which the simulator echoes).</summary>
     public SessionId SessionId { get; }
 
-    /// <summary>The operator's name, as the server knows it (empty in a request).</summary>
+    /// <summary>The pilot's name, as the server knows it (empty in a request).</summary>
     public string PlayerName { get; }
 
     public CyclopsDroneSeatReason Reason { get; }
 
-    public CyclopsDroneSeat(CyclopsDroneSeatMessage message, NitroxId cyclopsId, SessionId sessionId, string playerName, CyclopsDroneSeatReason reason)
+    /// <summary>Seconds: the time the drone has left (<see cref="CyclopsDroneSeatMessage.Seated" />), or the cooldown (<see cref="CyclopsDroneSeatMessage.Released" />, <see cref="CyclopsDroneSeatMessage.Cooldown" />, a denial for the cooldown).</summary>
+    public float Seconds { get; }
+
+    public CyclopsDroneSeat(CyclopsDroneSeatMessage message, NitroxId cyclopsId, SessionId sessionId, string playerName, CyclopsDroneSeatReason reason, float seconds = 0f)
     {
         Message = message;
         CyclopsId = cyclopsId;
         SessionId = sessionId;
         PlayerName = playerName ?? string.Empty;
         Reason = reason;
+        Seconds = float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f ? 0f : seconds;
     }
 
     public static CyclopsDroneSeat Take(NitroxId cyclopsId) => new(CyclopsDroneSeatMessage.Take, cyclopsId, default, string.Empty, CyclopsDroneSeatReason.None);
 
-    public static CyclopsDroneSeat Leave(NitroxId cyclopsId) => new(CyclopsDroneSeatMessage.Leave, cyclopsId, default, string.Empty, CyclopsDroneSeatReason.None);
+    public static CyclopsDroneSeat Leave(NitroxId cyclopsId, CyclopsDroneSeatReason reason = CyclopsDroneSeatReason.Left) => new(CyclopsDroneSeatMessage.Leave, cyclopsId, default, string.Empty, reason);
 }

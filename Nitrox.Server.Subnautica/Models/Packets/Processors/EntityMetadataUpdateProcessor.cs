@@ -135,18 +135,13 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
 
     internal static bool IsBaseEntity(Entity entity) => entity is BuildEntity;
 
-    /// <summary>
-    ///     Keeps what a report of a Scout Drone leaves on the entity: its health, as the reporter has it, and its battery and lights where the report knows them (the rest as the server has them). The bay (the
-    ///     Cyclops and the dock) stays as the server has it. Returns what is kept, which is also what the others get.
-    /// </summary>
+    /// <summary>Keeps what a report of a Scout Drone leaves on the entity: its health, as the reporter has it. The bay (the Cyclops and the dock) stays as the server has it. Returns what is kept, which is also what the others get.</summary>
     internal static ScoutDroneMetadata StoreDrone(Entity entity, ScoutDroneMetadata reported)
     {
         ScoutDroneMetadata stored = entity.Metadata as ScoutDroneMetadata;
-        // A health that is no number, or beyond what a drone can have, is not taken (the old one stays); a negative one means "not known", which leaves the old one too (a report of the battery or the lights from the
-        // client that recharges the drone says nothing about its health: that is the lock holder's)
-        float health = float.IsNaN(reported.Health) || float.IsInfinity(reported.Health) || reported.Health < 0f ? stored?.Health ?? ScoutDroneMetadata.HEALTH_UNKNOWN : Math.Min(reported.Health, VehicleUpgradeSettingsRules.MAX_DRONE_HEALTH);
-        float charge = reported.ChargeKnown ? Math.Min(reported.Charge, ScoutDroneRules.BATTERY_CAPACITY) : 0f;
-        ScoutDroneMetadata kept = new ScoutDroneMetadata(stored?.CyclopsId, stored != null && stored.Docked, health, charge, reported.ChargeKnown, reported.Lights).KeepKnownFrom(stored);
+        // A health that is no number, or beyond what a drone can have, is not taken (the old one stays); a negative one means "not known"
+        float health = float.IsNaN(reported.Health) || float.IsInfinity(reported.Health) ? stored?.Health ?? ScoutDroneMetadata.HEALTH_UNKNOWN : reported.Health < 0f ? ScoutDroneMetadata.HEALTH_UNKNOWN : Math.Min(reported.Health, VehicleUpgradeSettingsRules.MAX_DRONE_HEALTH);
+        ScoutDroneMetadata kept = new(stored?.CyclopsId, stored != null && stored.Docked, health);
         entity.Metadata = kept;
         return kept;
     }

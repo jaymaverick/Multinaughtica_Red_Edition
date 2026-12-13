@@ -1,16 +1,13 @@
 namespace NitroxClient.GameLogic.VehicleUpgrades;
 
 /// <summary>
-/// The Cyclops Drone Bay and the Scout Drone (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): is a Cyclops fitted with the bay, and may it do anything. The behaviour is in <c>DroneBay</c> (the console and
-/// the dock), added to every real Cyclops by <c>SubRoot_Start_Drone_Patch</c>; this facade is what it and the rest of the station ask.
+/// The Cyclops Drone Bay and the Scout Drone (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): is a Cyclops fitted with the bay, and may it do anything. The behaviour is in <c>DroneBay</c> (the launch screen
+/// and the drones), added to every real Cyclops by <c>SubRoot_Start_Drone_Patch</c>; this facade is what it and the rest of the station ask.
 /// </summary>
 public static class DroneStation
 {
     /// <summary>The module of the bay.</summary>
     public static TechType Tech => (TechType)CoopItems.CYCLOPS_DRONE_BAY;
-
-    /// <summary>The drone itself (a craftable item cloned from the game's camera drone).</summary>
-    public static TechType DroneTech => (TechType)CoopItems.SCOUT_DRONE;
 
     /// <summary>Does the Cyclops have the module in its upgrade console? One counts.</summary>
     public static bool HasModule(SubRoot cyclops)

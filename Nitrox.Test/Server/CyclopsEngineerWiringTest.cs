@@ -31,11 +31,13 @@ public class CyclopsEngineerWiringTest
         services.AddWorld();
 
         services.Should().Contain(descriptor => descriptor.ServiceType == typeof(CyclopsDroneArbiter) && descriptor.Lifetime == ServiceLifetime.Singleton);
+        // the server's own end of a drone whose pilot never says its time is up
+        services.Should().Contain(descriptor => descriptor.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && descriptor.ImplementationType == typeof(Nitrox.Server.Subnautica.Services.CyclopsDroneClockService));
     }
 
     [TestMethod]
     [DataRow(typeof(CyclopsDroneSeatProcessor))]
-    [DataRow(typeof(CyclopsDroneBayProcessor))]
+    [DataRow(typeof(CyclopsDronePoseProcessor))]
     [DataRow(typeof(PlayerSyncFinishedProcessor))]
     [DataRow(typeof(EntityDestroyedPacketProcessor))]
     [DataRow(typeof(EntityMetadataUpdateProcessor))]

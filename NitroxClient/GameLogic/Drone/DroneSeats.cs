@@ -5,47 +5,35 @@ using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Abstract;
+using NitroxClient.GameLogic.VehicleUpgrades;
 using NitroxClient.MonoBehaviours;
 using UnityEngine;
 
 namespace NitroxClient.GameLogic.Drone;
 
-/// <summary>What the server decided about a seat that this client asked for; the console that wanted it sets <see cref="Accepted" />.</summary>
-public sealed class DroneSeatGrant
-{
-    public DroneSeatGrant(NitroxId cyclopsId)
-    {
-        CyclopsId = cyclopsId;
-    }
-
-    public NitroxId CyclopsId { get; }
-
-    /// <summary>Set by the console that still wants the seat. A grant that nobody accepts is given back at once.</summary>
-    public bool Accepted { get; set; }
-}
-
 /// <summary>
-/// Who sits at the drone consoles of the Cyclopses, as this client knows it from the server (<see cref="CyclopsDroneSeat" />), and this client's own request for a seat. The table is for display (the name on the
-/// hand target, "somebody sits there"): a click always asks the server, so that a stale table can never keep a player from a free console. A seat that the server grants is kept by the console only if it still wants it
-/// at that moment; one that nobody accepts (the player moved on while the server was answering) is given back, so that the console is not held for nothing. Reset when the session ends.
+/// The Scout Drones of the Cyclopses as this client knows them from the server (<see cref="CyclopsDroneSeat" />): who flies the drone of which Cyclops and until when, how long each Cyclops still waits for its next
+/// launch, and this client's own launch request. The table is for display (the terminal's screen) and for the drone copies (<c>DroneBay</c> spawns and removes them by what it says): a click on the launch bubble always
+/// asks the server, so that a stale table can never keep a player from a launch. Times are kept on this client's own clock (<see cref="Time.unscaledTime" />) from the seconds the server sends. On the client that
+/// simulates a Cyclops this also pays the launches (<see cref="CyclopsDroneSeatMessage.Pay" />), because only that client changes the Cyclops' energy. Reset when the session ends.
 /// </summary>
 public static class DroneSeats
 {
-    public readonly record struct Seat(SessionId Session, string Name);
+    public readonly record struct Seat(SessionId Session, string Name, float EndsAt);
 
     private static readonly Dictionary<NitroxId, Seat> byCyclops = [];
-    private static readonly HashSet<NitroxId> busy = [];
+    private static readonly Dictionary<NitroxId, float> cooldownUntil = [];
     private static bool subscribed;
     private static NitroxId pendingCyclopsId;
     private static float pendingSince;
 
-    /// <summary>The server granted the seat that this client asked for; set <see cref="DroneSeatGrant.Accepted" /> to keep it.</summary>
-    public static event Action<DroneSeatGrant> Granted;
+    /// <summary>A drone was launched (this client's or another player's): the server says who flies it and for how long.</summary>
+    public static event Action<CyclopsDroneSeat> Launched;
 
-    /// <summary>The server refused the seat that this client asked for (<see cref="CyclopsDroneSeat.Reason" /> says why; for an occupied console the table has the occupant).</summary>
+    /// <summary>The server refused the launch that this client asked for (<see cref="CyclopsDroneSeat.Reason" /> says why).</summary>
     public static event Action<CyclopsDroneSeat> Denied;
 
-    /// <summary>The server ended the seat of this client or of another one.</summary>
+    /// <summary>The server ended a drone (this client's or another player's).</summary>
     public static event Action<CyclopsDroneSeat> Released;
 
     public static void Subscribe()
@@ -58,11 +46,11 @@ public static class DroneSeats
         Multiplayer.OnAfterMultiplayerEnd += Reset;
     }
 
-    /// <summary>The session ended: no seat goes on into the next one.</summary>
+    /// <summary>The session ended: no drone and no cooldown go on into the next one.</summary>
     public static void Reset()
     {
         byCyclops.Clear();
-        busy.Clear();
+        cooldownUntil.Clear();
         pendingCyclopsId = null;
     }
 
@@ -74,33 +62,45 @@ public static class DroneSeats
         return cyclopsId != null && byCyclops.TryGetValue(cyclopsId, out seat);
     }
 
-    /// <summary>The server says that this client sits at the console of that Cyclops.</summary>
+    /// <summary>The server says that this client flies the drone of that Cyclops.</summary>
     public static bool IsMine(NitroxId cyclopsId)
     {
         return TryGetOperator(cyclopsId, out Seat seat) && seat.Session == LocalSession;
     }
 
-    /// <summary>Somebody else sits there (as far as this client knows).</summary>
+    /// <summary>Somebody else flies it (as far as this client knows).</summary>
     public static bool IsTakenByOther(NitroxId cyclopsId)
     {
         return TryGetOperator(cyclopsId, out Seat seat) && seat.Session != LocalSession;
     }
 
-    public static bool HasPending(NitroxId cyclopsId)
+    /// <summary>Seconds the drone of that Cyclops has left (0 when none flies).</summary>
+    public static float SecondsLeft(NitroxId cyclopsId)
     {
-        return pendingCyclopsId != null && pendingCyclopsId.Equals(cyclopsId) && Time.time - pendingSince <= ScoutDroneRules.REQUEST_TIMEOUT_SECONDS;
+        return TryGetOperator(cyclopsId, out Seat seat) ? Mathf.Max(0f, seat.EndsAt - Time.unscaledTime) : 0f;
     }
 
-    /// <summary>The player used the console: ask the server for it. A stale table is not consulted.</summary>
+    /// <summary>Seconds that Cyclops still waits for its next launch (0 when it may launch).</summary>
+    public static float CooldownLeft(NitroxId cyclopsId)
+    {
+        return cyclopsId != null && cooldownUntil.TryGetValue(cyclopsId, out float until) ? Mathf.Max(0f, until - Time.unscaledTime) : 0f;
+    }
+
+    public static bool HasPending(NitroxId cyclopsId)
+    {
+        return pendingCyclopsId != null && pendingCyclopsId.Equals(cyclopsId) && Time.unscaledTime - pendingSince <= ScoutDroneRules.REQUEST_TIMEOUT_SECONDS;
+    }
+
+    /// <summary>The player pressed the launch bubble: ask the server. A stale table is not consulted.</summary>
     public static void Request(NitroxId cyclopsId)
     {
         Subscribe();
         pendingCyclopsId = cyclopsId;
-        pendingSince = Time.time;
+        pendingSince = Time.unscaledTime;
         NitroxServiceLocator.LocateService<IPacketSender>().Send(CyclopsDroneSeat.Take(cyclopsId));
     }
 
-    /// <summary>The request was not answered in time or the player does not want the seat any more.</summary>
+    /// <summary>The request was not answered in time or the player does not want the drone any more.</summary>
     public static void CancelPending(NitroxId cyclopsId)
     {
         if (pendingCyclopsId != null && pendingCyclopsId.Equals(cyclopsId))
@@ -109,12 +109,12 @@ public static class DroneSeats
         }
     }
 
-    /// <summary>The player leaves the console: tell the server (the table follows the server's answer).</summary>
-    public static void Leave(NitroxId cyclopsId)
+    /// <summary>The pilot's drone ends (they left the console, or its time is up): tell the server (the table follows the server's answer).</summary>
+    public static void Leave(NitroxId cyclopsId, CyclopsDroneSeatReason reason = CyclopsDroneSeatReason.Left)
     {
         if (cyclopsId != null)
         {
-            NitroxServiceLocator.LocateService<IPacketSender>().Send(CyclopsDroneSeat.Leave(cyclopsId));
+            NitroxServiceLocator.LocateService<IPacketSender>().Send(CyclopsDroneSeat.Leave(cyclopsId, reason));
         }
     }
 
@@ -125,40 +125,36 @@ public static class DroneSeats
         {
             return;
         }
+        bool mine = packet.SessionId == LocalSession;
         switch (packet.Message)
         {
             case CyclopsDroneSeatMessage.Seated:
-                Log.Info($"[VehicleUpgrades] operator seat: {packet.PlayerName} sits at the console of Cyclops {packet.CyclopsId}{(packet.SessionId == LocalSession ? " (this client)" : string.Empty)}");
-                byCyclops[packet.CyclopsId] = new Seat(packet.SessionId, packet.PlayerName ?? string.Empty);
-                if (packet.SessionId == LocalSession)
+                Log.Info($"[VehicleUpgrades] scout drone: {packet.PlayerName} launched the drone of Cyclops {packet.CyclopsId}, {packet.Seconds:F0} s{(mine ? " (this client)" : string.Empty)}");
+                byCyclops[packet.CyclopsId] = new Seat(packet.SessionId, packet.PlayerName ?? string.Empty, Time.unscaledTime + packet.Seconds);
+                cooldownUntil.Remove(packet.CyclopsId);
+                if (mine)
                 {
-                    bool wanted = HasPending(packet.CyclopsId);
                     pendingCyclopsId = null;
-                    DroneSeatGrant grant = new(packet.CyclopsId);
-                    if (wanted)
-                    {
-                        Granted?.Invoke(grant);
-                    }
-                    if (!grant.Accepted && !busy.Contains(packet.CyclopsId))
-                    {
-                        // The player moved on while the server was answering (or the packet is a second grant for a console that is not open): give the seat back
-                        Leave(packet.CyclopsId);
-                    }
                 }
+                Launched?.Invoke(packet);
                 break;
             case CyclopsDroneSeatMessage.Released:
-                Log.Info($"[VehicleUpgrades] operator seat: {packet.PlayerName} left the console of Cyclops {packet.CyclopsId}: {packet.Reason}{(packet.SessionId == LocalSession ? " (this client)" : string.Empty)}");
+                Log.Info($"[VehicleUpgrades] scout drone: the drone of {packet.PlayerName} on Cyclops {packet.CyclopsId} ended: {packet.Reason}; next launch in {packet.Seconds:F0} s{(mine ? " (this client)" : string.Empty)}");
                 if (byCyclops.TryGetValue(packet.CyclopsId, out Seat seat) && seat.Session == packet.SessionId)
                 {
                     byCyclops.Remove(packet.CyclopsId);
                 }
+                SetCooldown(packet.CyclopsId, packet.Seconds);
                 Released?.Invoke(packet);
                 break;
+            case CyclopsDroneSeatMessage.Cooldown:
+                SetCooldown(packet.CyclopsId, packet.Seconds);
+                break;
             case CyclopsDroneSeatMessage.Denied:
-                Log.Info($"[VehicleUpgrades] operator seat: the server refused the seat of Cyclops {packet.CyclopsId}: {packet.Reason}{(packet.Reason == CyclopsDroneSeatReason.Occupied ? $" ({packet.PlayerName} sits there)" : string.Empty)}");
-                if (packet.Reason == CyclopsDroneSeatReason.Occupied && packet.SessionId.IsPlayer)
+                Log.Info($"[VehicleUpgrades] scout drone: the server refused the launch on Cyclops {packet.CyclopsId}: {packet.Reason}{(packet.Reason == CyclopsDroneSeatReason.Occupied ? $" ({packet.PlayerName} flies it)" : string.Empty)}{(packet.Reason == CyclopsDroneSeatReason.Cooldown ? $" ({packet.Seconds:F0} s left)" : string.Empty)}");
+                if (packet.Reason == CyclopsDroneSeatReason.Cooldown)
                 {
-                    byCyclops[packet.CyclopsId] = new Seat(packet.SessionId, packet.PlayerName ?? string.Empty);
+                    SetCooldown(packet.CyclopsId, packet.Seconds);
                 }
                 if (pendingCyclopsId != null && pendingCyclopsId.Equals(packet.CyclopsId))
                 {
@@ -166,47 +162,93 @@ public static class DroneSeats
                     Denied?.Invoke(packet);
                 }
                 break;
+            case CyclopsDroneSeatMessage.Pay:
+                Pay(packet);
+                break;
         }
     }
 
-    /// <summary>The console of that Cyclops is asking for the seat, opening or open (so that a repeated grant for it is not given back); set by the console when its state changes.</summary>
-    public static void SetBusy(NitroxId cyclopsId, bool isBusy)
+    private static void SetCooldown(NitroxId cyclopsId, float seconds)
     {
-        if (cyclopsId == null)
+        if (seconds > 0f)
         {
-            return;
-        }
-        if (isBusy)
-        {
-            busy.Add(cyclopsId);
+            cooldownUntil[cyclopsId] = Time.unscaledTime + seconds;
         }
         else
         {
-            busy.Remove(cyclopsId);
+            cooldownUntil.Remove(cyclopsId);
         }
     }
 
-    /// <summary>What the player reads when a seat is refused.</summary>
+    /// <summary>This client simulates the Cyclops: the server asks it to pay the launch of a drone (as the gunner's shots are paid). The answer goes back to the server, which tells the pilot.</summary>
+    private static void Pay(CyclopsDroneSeat ask)
+    {
+        CyclopsDroneSeatReason failure = CyclopsDroneSeatReason.Unavailable;
+        if (NitroxEntity.TryGetObjectFrom(ask.CyclopsId, out GameObject cyclopsObject) && cyclopsObject.TryGetComponent(out SubRoot cyclops))
+        {
+            failure = Check(cyclops, ask);
+        }
+        else
+        {
+            Log.Info($"[VehicleUpgrades] scout drone: asked to pay a launch of Cyclops {ask.CyclopsId} that this client cannot find");
+        }
+        NitroxServiceLocator.LocateService<IPacketSender>().Send(new CyclopsDroneSeat(CyclopsDroneSeatMessage.Paid, ask.CyclopsId, ask.SessionId, string.Empty, failure));
+    }
+
+    private static CyclopsDroneSeatReason Check(SubRoot cyclops, CyclopsDroneSeat ask)
+    {
+        if (!VehicleUpgradeSettings.Enabled || !VehicleUpgradeSettings.Received || cyclops.subDestroyed)
+        {
+            return CyclopsDroneSeatReason.Unavailable;
+        }
+        if (!DroneStation.HasModule(cyclops))
+        {
+            return CyclopsDroneSeatReason.NoModule;
+        }
+        float cost = Mathf.Max(0f, VehicleUpgradeSettings.DroneLaunchEnergy);
+        // Creative mode needs no power: the game changes nothing then and calls every drain paid
+        bool free = cost <= 0f || !GameModeUtils.RequiresPower();
+        if (!free)
+        {
+            PowerRelay relay = cyclops.powerRelay;
+            // A drain of more than there is takes what is left and fails: look first
+            if (!relay || relay.GetPower() < cost || !PowerSystem.ConsumeEnergy(relay, cost, out _))
+            {
+                Log.Info($"[VehicleUpgrades] scout drone: Cyclops {ask.CyclopsId} has not the {cost:F0} energy for the launch of {ask.PlayerName} ({(relay ? relay.GetPower() : 0f):F0} left)");
+                return CyclopsDroneSeatReason.NoPower;
+            }
+        }
+        Log.Info($"[VehicleUpgrades] scout drone: paid {cost:F0} energy for the launch of {ask.PlayerName} on Cyclops {ask.CyclopsId}{(free ? " (free: creative mode or no cost)" : string.Empty)}");
+        return CyclopsDroneSeatReason.None;
+    }
+
+    /// <summary>What the player reads when a launch is refused.</summary>
     public static string DeniedText(CyclopsDroneSeat packet)
     {
         return packet.Reason switch
         {
-            CyclopsDroneSeatReason.Occupied => string.IsNullOrEmpty(packet.PlayerName) ? "Somebody is at the drone console" : $"{packet.PlayerName} is at the drone console",
-            CyclopsDroneSeatReason.SeatedElsewhere => "You sit at the drone console of another Cyclops",
+            CyclopsDroneSeatReason.Occupied => string.IsNullOrEmpty(packet.PlayerName) ? "Somebody is flying the Scout Drone" : $"{packet.PlayerName} is flying the Scout Drone",
+            CyclopsDroneSeatReason.SeatedElsewhere => "You are flying the Scout Drone of another Cyclops",
             CyclopsDroneSeatReason.NotAboard => "You have to be aboard the Cyclops",
-            _ => "The drone console is not available"
+            CyclopsDroneSeatReason.Cooldown => $"The next Scout Drone is ready in {Mathf.CeilToInt(packet.Seconds)} s",
+            CyclopsDroneSeatReason.NoPower => $"The Cyclops has not the {VehicleUpgradeSettings.DroneLaunchEnergy:F0} energy a Scout Drone takes",
+            CyclopsDroneSeatReason.NoModule => "The Cyclops has no Cyclops Drone Bay",
+            CyclopsDroneSeatReason.NoSimulator => "Nobody is running the Cyclops: no drone can be launched",
+            CyclopsDroneSeatReason.Busy => "The Scout Drone is being launched",
+            CyclopsDroneSeatReason.NoAnswer => "The Cyclops did not answer: no drone",
+            _ => "The drone bay is not available"
         };
     }
 
-    /// <summary>What the player reads when the server ended their seat.</summary>
+    /// <summary>What the pilot reads when the server ended their drone.</summary>
     public static string ReleasedText(CyclopsDroneSeat packet)
     {
         return packet.Reason switch
         {
-            CyclopsDroneSeatReason.CyclopsDestroyed => "The Cyclops is destroyed",
-            CyclopsDroneSeatReason.LeftCyclops => "You left the Cyclops",
-            CyclopsDroneSeatReason.Died => "You died",
-            CyclopsDroneSeatReason.DroneDestroyed => "The Scout Drone is destroyed",
+            CyclopsDroneSeatReason.CyclopsDestroyed => "The Cyclops is destroyed: signal lost",
+            CyclopsDroneSeatReason.LeftCyclops => "You left the Cyclops: signal lost",
+            CyclopsDroneSeatReason.Died => "Signal lost",
+            CyclopsDroneSeatReason.TimeUp => "Scout Drone: signal lost",
             _ => string.Empty
         };
     }

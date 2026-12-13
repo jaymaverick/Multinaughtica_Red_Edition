@@ -4,34 +4,37 @@ namespace Nitrox.Model.Subnautica.DataStructures.GameLogic;
 
 /// <summary>
 /// The pure rules of the Cyclops scout drone (docs/coop/VEHICLE_UPGRADES.md, feature group 3, station 4): the thrust that makes it a multiple of the Seamoth, the static and the black fade of a weak signal and the leash
-/// past the range, the battery. The drone itself is the game's camera drone (<c>MapRoomCamera</c>); these are the numbers that the mod changes about it. The numbers of the game that they build on are read from its code
+/// past the range, and the clock of a flight (the drone is launched for a set time and the next one waits for a cooldown). The drone itself is the game's camera drone (<c>MapRoomCamera</c>); these are the numbers that the mod changes about it. The numbers of the game that they build on are read from its code
 /// and from the drone's prefab (see the design note scout_drone_design.md).
 /// </summary>
 public static class ScoutDroneRules
 {
-    /// <summary>The name of the Scout Drone's TechType as an entity of the server carries it (the item's number: the game's enum does not know it; pinned against <c>CoopItems.SCOUT_DRONE</c> by a test).</summary>
-    public const string ITEM_TECH_TYPE_NAME = "20017";
+    /// <summary>How long the client waits for the server to answer a launch before it gives up, seconds (the server waits for the simulator's payment up to <see cref="PAY_TIMEOUT_MILLISECONDS" />).</summary>
+    public const float REQUEST_TIMEOUT_SECONDS = 5f;
 
-    /// <summary>How long the client waits for the server to answer a request for the seat before it gives up, seconds (the server answers at once or not at all).</summary>
-    public const float REQUEST_TIMEOUT_SECONDS = 3f;
+    /// <summary>How long the server waits for the simulator to pay a launch, ms; a launch that is not paid by then is given up and the console is free again.</summary>
+    public const long PAY_TIMEOUT_MILLISECONDS = 4000L;
+
+    /// <summary>
+    /// How long past its time the server lets a drone fly before it ends it itself, ms: the pilot's client ends it on time and says so; this is for a client that does not (it froze, or its clock runs slow), and it is
+    /// generous enough that the network's delay never ends a flight before the pilot's own client does.
+    /// </summary>
+    public const long SERVER_GRACE_MILLISECONDS = 3000L;
+
+    /// <summary>The countdown on the drone's HUD turns into a warning this many seconds before the drone self-destructs.</summary>
+    public const float WARNING_SECONDS = 10f;
+
+    /// <summary>The pilot sends where the drone is this often while it moves or its lights change, seconds.</summary>
+    public const float POSE_INTERVAL_SECONDS = 0.1f;
+
+    /// <summary>A drone that sits still is still sent this often, seconds (its last place and lights must arrive: the pose travels unreliably).</summary>
+    public const float POSE_RESEND_SECONDS = 1f;
 
     /// <summary>The game's thrust of the camera drone, m/s squared, in <c>MapRoomCamera.FixedUpdate</c> (a literal there).</summary>
     public const float VANILLA_THRUST = 20f;
 
     /// <summary>The forward top speed of a Seamoth in this build, m/s (measured: the design notes (not part of this repository)). The speed factor of the drone is a multiple of it.</summary>
     public const float SEAMOTH_TOP_SPEED = 11f;
-
-    /// <summary>The game's battery use of the drone while it moves faster than <see cref="DRAIN_SPEED_THRESHOLD" />, energy per second (<c>MapRoomCamera.HandleInput</c>: delta time times 0.06666).</summary>
-    public const float DRAIN_PER_SECOND = 0.06666f;
-
-    /// <summary>Below this speed (m/s) the drone uses no battery.</summary>
-    public const float DRAIN_SPEED_THRESHOLD = 2f;
-
-    /// <summary>The capacity of the drone's battery (the game's Battery holds 100).</summary>
-    public const float BATTERY_CAPACITY = 100f;
-
-    /// <summary>Energy per second that the bay puts into the drone's battery. The Cyclops does not pay for it (design note, deviation D5).</summary>
-    public const float RECHARGE_PER_SECOND = 4f;
 
     /// <summary>How far past the range the picture goes black, as a fraction of the range.</summary>
     public const float BLACK_SPAN = 0.1f;
@@ -102,93 +105,35 @@ public static class ScoutDroneRules
         return outward <= 0f ? (wx, wy, wz) : (wx - outward * ux, wy - outward * uy, wz - outward * uz);
     }
 
-    /// <summary>The battery the drone uses in a step (the game's rule, kept): nothing below <see cref="DRAIN_SPEED_THRESHOLD" />.</summary>
-    public static float Drain(float speed, float deltaTime)
+    /// <summary>The time a flight has, in ms of the server's clock, from the lifetime in seconds (at least one second; a lifetime that is no number is the default).</summary>
+    public static long LifetimeMilliseconds(float lifetimeSeconds, float defaultSeconds)
     {
-        return IsNumber(speed) && IsNumber(deltaTime) && speed > DRAIN_SPEED_THRESHOLD && deltaTime > 0f ? deltaTime * DRAIN_PER_SECOND : 0f;
+        float seconds = IsNumber(lifetimeSeconds) && lifetimeSeconds > 0f ? lifetimeSeconds : defaultSeconds;
+        return (long)(Math.Max(1f, seconds) * 1000f);
     }
 
-    /// <summary>The energy the bay puts into a docked drone in a step: <see cref="RECHARGE_PER_SECOND" /> times the step, never more than what is missing.</summary>
-    public static float Recharge(float charge, float capacity, float deltaTime)
+    /// <summary>The cooldown in ms of the server's clock (none for zero, a negative number or one that is no number).</summary>
+    public static long CooldownMilliseconds(float cooldownSeconds)
     {
-        if (!IsNumber(charge) || !IsNumber(capacity) || !IsNumber(deltaTime) || deltaTime <= 0f)
-        {
-            return 0f;
-        }
-        return Math.Max(0f, Math.Min(capacity - charge, RECHARGE_PER_SECOND * deltaTime));
+        return IsNumber(cooldownSeconds) && cooldownSeconds > 0f ? (long)(cooldownSeconds * 1000f) : 0L;
     }
 
-    /// <summary>The operator sends the drone's battery at every whole unit it uses (it uses about 4 a minute at speed).</summary>
-    public const float CHARGE_STEP_FLYING = 1f;
-
-    /// <summary>The bay sends the battery every 5 units while it recharges it (4 a second: every whole unit would be four packets a second).</summary>
-    public const float CHARGE_STEP_RECHARGING = 5f;
-
-    /// <summary>
-    /// The writer of the drone's battery sends its charge to the others: the first time (<paramref name="lastSent" /> negative: nothing sent yet), when it crossed a multiple of <paramref name="step" />, when it ran
-    /// empty and when it became full (the last unit of a recharge and of a flight must arrive, or the others stay one step behind).
-    /// </summary>
-    public static bool ShouldSendCharge(float lastSent, float charge, float capacity, float step)
+    /// <summary>Seconds left until <paramref name="untilMilliseconds" /> (never below zero).</summary>
+    public static float SecondsLeft(long untilMilliseconds, long nowMilliseconds)
     {
-        if (!IsNumber(charge))
-        {
-            return false;
-        }
-        if (!IsNumber(lastSent) || lastSent < 0f)
-        {
-            return true;
-        }
-        if (step <= 0f || !IsNumber(step))
-        {
-            step = 1f;
-        }
-        bool crossed = Math.Floor(lastSent / step) != Math.Floor(charge / step);
-        bool becameEmpty = charge <= 0f && lastSent > 0f;
-        bool becameFull = IsNumber(capacity) && capacity > 0f && charge >= capacity && lastSent < capacity;
-        return crossed || becameEmpty || becameFull;
+        return untilMilliseconds > nowMilliseconds ? (untilMilliseconds - nowMilliseconds) / 1000f : 0f;
     }
 
-    /// <summary>
-    /// A creature's mouth can bite the drone: the attack is one that bites vehicles, and the drone is out of its dock and alive (a drone in its dock is part of the hull; a dead one is a wreck). The game's list of
-    /// what a mouth can bite has no camera drone, so the mod counts the drone as a vehicle by this rule.
-    /// </summary>
-    public static bool CanBeBitten(bool attackBitesVehicles, bool docked, bool alive)
+    /// <summary>The server ends a flight itself once its time and the grace (<see cref="SERVER_GRACE_MILLISECONDS" />) have passed.</summary>
+    public static bool IsOverdue(long endsAtMilliseconds, long nowMilliseconds)
     {
-        return attackBitesVehicles && !docked && alive;
+        return nowMilliseconds - endsAtMilliseconds > SERVER_GRACE_MILLISECONDS;
     }
 
-    /// <summary>Hostile creatures hunt the drone (its eco target is on) while it is out of its dock, the way they hunt a Seamoth that is not docked.</summary>
-    public static bool IsHunted(bool docked)
+    /// <summary>What the countdown on the HUD reads: whole seconds, rounded up, so that it shows 1 in the last second and 0 never while the drone still flies.</summary>
+    public static int CountdownSeconds(float secondsLeft)
     {
-        return !docked;
-    }
-
-    /// <summary>How far from the drone's last known place (m) the server accepts the centre of a zap: the drone flies at about 22 m/s and its place reaches the server a few times a second.</summary>
-    public const float ZAP_POSITION_TOLERANCE = 80f;
-
-    /// <summary>
-    /// The shortest time (ms) the server lets pass between two zaps of a Cyclops: 80 percent of the cooldown, so that a client that keeps no cooldown of its own cannot zap as often as it likes, and one that keeps
-    /// the exact cooldown is not turned down by the network's jitter.
-    /// </summary>
-    public static long ZapServerIntervalMilliseconds(float cooldownSeconds)
-    {
-        return IsNumber(cooldownSeconds) && cooldownSeconds > 0f ? (long)(cooldownSeconds * 800f) : 0L;
-    }
-
-    /// <summary>Whether the place named for a zap is where the drone is (within <see cref="ZAP_POSITION_TOLERANCE" />). A place that is not a number is not.</summary>
-    public static bool IsNearDrone(float dx, float dy, float dz)
-    {
-        if (!IsNumber(dx) || !IsNumber(dy) || !IsNumber(dz))
-        {
-            return false;
-        }
-        return dx * dx + dy * dy + dz * dz <= ZAP_POSITION_TOLERANCE * ZAP_POSITION_TOLERANCE;
-    }
-
-    /// <summary>Whether the drone has the energy for a zap (the game's rule for the controls: a mode that needs no power needs none).</summary>
-    public static bool HasZapEnergy(float charge, float cost, bool powerRequired)
-    {
-        return !powerRequired || (IsNumber(charge) && IsNumber(cost) && charge >= cost);
+        return IsNumber(secondsLeft) && secondsLeft > 0f ? (int)Math.Ceiling(secondsLeft) : 0;
     }
 
     private static float Clamp01(float value) => Math.Min(1f, Math.Max(0f, value));

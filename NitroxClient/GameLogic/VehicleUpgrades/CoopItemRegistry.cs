@@ -274,12 +274,6 @@ public static class CoopItemRegistry
             pickupable.overrideTechType = item.TechType;
         }
 
-        if (item.Kind == CoopItemKind.ScoutDrone)
-        {
-            // The marker that tells the patches of the drone bay a scout drone from a scanner room's camera: on the prefab, so that every client that spawns the item has it
-            clone.AddComponent<NitroxClient.MonoBehaviours.Cyclops.ScoutDrone>();
-        }
-
         ScenePrefabDatabase.AddScenePrefab(clone);
         RegisterPrefabMappings(item);
         Log.Info($"[VehicleUpgrades] registered {item.Key} (TechType {item.TechTypeNumber}, class id {item.ClassId}) from {item.Template}");

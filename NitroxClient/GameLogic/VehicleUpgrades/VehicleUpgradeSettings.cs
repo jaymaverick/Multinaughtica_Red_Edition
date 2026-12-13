@@ -76,17 +76,14 @@ public static class VehicleUpgradeSettings
     /// <summary>Fraction of the drone's range at which the static begins.</summary>
     public static float DroneStaticStart { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_DRONE_STATIC_START;
 
-    /// <summary>Health of a scout drone.</summary>
-    public static float DroneHealth { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_DRONE_HEALTH;
+    /// <summary>Cyclops energy that one launch of a scout drone takes.</summary>
+    public static float DroneLaunchEnergy { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LAUNCH_ENERGY;
 
-    /// <summary>Energy of the drone's battery that one zap takes.</summary>
-    public static float ZapEnergy { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_ZAP_ENERGY;
+    /// <summary>Seconds that a scout drone flies before it self-destructs.</summary>
+    public static float DroneLifetimeSeconds { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_DRONE_LIFETIME_SECONDS;
 
-    /// <summary>Seconds between two zaps.</summary>
-    public static float ZapCooldownSeconds { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_ZAP_COOLDOWN_SECONDS;
-
-    /// <summary>Metres around the drone that a zap reaches.</summary>
-    public static float ZapRadius { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_ZAP_RADIUS;
+    /// <summary>Seconds after a scout drone ends before the same Cyclops can launch the next one.</summary>
+    public static float DroneCooldownSeconds { get; private set; } = VehicleUpgradeSettingsRules.DEFAULT_DRONE_COOLDOWN_SECONDS;
 
     /// <summary>
     /// The extra module slots the server allows (0 to 2). What is in force is <see cref="VehicleSlotLists.Extra" />: this number with the master switch (<see cref="Enabled" />) applied, and 0 outside a session.
@@ -157,10 +154,9 @@ public static class VehicleUpgradeSettings
         DroneSpeedFactor = VehicleUpgradeSettingsRules.Clamp(nameof(DroneSpeedFactor), settings.DroneSpeedFactor, VehicleUpgradeSettingsRules.MIN_DRONE_SPEED_FACTOR, VehicleUpgradeSettingsRules.MAX_DRONE_SPEED_FACTOR, VehicleUpgradeSettingsRules.DEFAULT_DRONE_SPEED_FACTOR, null);
         DroneRange = VehicleUpgradeSettingsRules.Clamp(nameof(DroneRange), settings.DroneRange, VehicleUpgradeSettingsRules.MIN_DRONE_RANGE, VehicleUpgradeSettingsRules.MAX_DRONE_RANGE, VehicleUpgradeSettingsRules.DEFAULT_DRONE_RANGE, null);
         DroneStaticStart = VehicleUpgradeSettingsRules.Clamp(nameof(DroneStaticStart), settings.DroneStaticStart, VehicleUpgradeSettingsRules.MIN_DRONE_STATIC_START, VehicleUpgradeSettingsRules.MAX_DRONE_STATIC_START, VehicleUpgradeSettingsRules.DEFAULT_DRONE_STATIC_START, null);
-        DroneHealth = VehicleUpgradeSettingsRules.Clamp(nameof(DroneHealth), settings.DroneHealth, VehicleUpgradeSettingsRules.MIN_DRONE_HEALTH, VehicleUpgradeSettingsRules.MAX_DRONE_HEALTH, VehicleUpgradeSettingsRules.DEFAULT_DRONE_HEALTH, null);
-        ZapEnergy = VehicleUpgradeSettingsRules.Clamp(nameof(ZapEnergy), settings.ZapEnergy, VehicleUpgradeSettingsRules.MIN_ZAP_ENERGY, VehicleUpgradeSettingsRules.MAX_ZAP_ENERGY, VehicleUpgradeSettingsRules.DEFAULT_ZAP_ENERGY, null);
-        ZapCooldownSeconds = VehicleUpgradeSettingsRules.Clamp(nameof(ZapCooldownSeconds), settings.ZapCooldownSeconds, VehicleUpgradeSettingsRules.MIN_ZAP_COOLDOWN_SECONDS, VehicleUpgradeSettingsRules.MAX_ZAP_COOLDOWN_SECONDS, VehicleUpgradeSettingsRules.DEFAULT_ZAP_COOLDOWN_SECONDS, null);
-        ZapRadius = VehicleUpgradeSettingsRules.Clamp(nameof(ZapRadius), settings.ZapRadius, VehicleUpgradeSettingsRules.MIN_ZAP_RADIUS, VehicleUpgradeSettingsRules.MAX_ZAP_RADIUS, VehicleUpgradeSettingsRules.DEFAULT_ZAP_RADIUS, null);
+        DroneLaunchEnergy = VehicleUpgradeSettingsRules.Clamp(nameof(DroneLaunchEnergy), settings.DroneLaunchEnergy, VehicleUpgradeSettingsRules.MIN_DRONE_LAUNCH_ENERGY, VehicleUpgradeSettingsRules.MAX_DRONE_LAUNCH_ENERGY, VehicleUpgradeSettingsRules.DEFAULT_DRONE_LAUNCH_ENERGY, null);
+        DroneLifetimeSeconds = VehicleUpgradeSettingsRules.Clamp(nameof(DroneLifetimeSeconds), settings.DroneLifetimeSeconds, VehicleUpgradeSettingsRules.MIN_DRONE_LIFETIME_SECONDS, VehicleUpgradeSettingsRules.MAX_DRONE_LIFETIME_SECONDS, VehicleUpgradeSettingsRules.DEFAULT_DRONE_LIFETIME_SECONDS, null);
+        DroneCooldownSeconds = VehicleUpgradeSettingsRules.Clamp(nameof(DroneCooldownSeconds), settings.DroneCooldownSeconds, VehicleUpgradeSettingsRules.MIN_DRONE_COOLDOWN_SECONDS, VehicleUpgradeSettingsRules.MAX_DRONE_COOLDOWN_SECONDS, VehicleUpgradeSettingsRules.DEFAULT_DRONE_COOLDOWN_SECONDS, null);
         ExtraModuleSlots = VehicleUpgradeSettingsRules.ClampWhole(nameof(ExtraModuleSlots), settings.ExtraModuleSlots, ExtraModuleSlotRules.MIN_EXTRA, ExtraModuleSlotRules.MAX_EXTRA, null);
         BuddyOxygenRate = VehicleUpgradeSettingsRules.Clamp(nameof(BuddyOxygenRate), settings.BuddyOxygenRate, BuddyOxygenRules.MIN_RATE, BuddyOxygenRules.MAX_RATE, BuddyOxygenRules.DEFAULT_RATE, null);
         BuddyOxygenRange = VehicleUpgradeSettingsRules.Clamp(nameof(BuddyOxygenRange), settings.BuddyOxygenRange, BuddyOxygenRules.MIN_RANGE, BuddyOxygenRules.MAX_RANGE, BuddyOxygenRules.DEFAULT_RANGE, null);

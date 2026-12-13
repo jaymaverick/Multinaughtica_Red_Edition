@@ -50,6 +50,13 @@ internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager
             logger.ZLogInformation($"{ScannerRoomLogRules.CAMERA_TAG} {context.Sender.Name} put camera {entity.Id} into the world as {entity.GetType().Name}{(entity.ParentId != null ? $" under {entity.ParentId}" : "")}, the other players get it");
         }
 
+        // A client before 1.9.0.8 lists 8 parts of a new Cyclops twice under one id: one listing per part, else the save keeps both (see DoubledChildRepair)
+        int mergedChildren = DoubledChildRepair.Merge(entity, id => entityRegistry.GetEntityById(id).OrNull());
+        if (mergedChildren > 0)
+        {
+            logger.ZLogWarning($"[WorldAudit] {context.Sender.Name} sent {entity.GetType().Name} {entity.Id} ({entity.TechType?.Name ?? "no tech type"}) with {mergedChildren} doubled children, merged before it is stored");
+        }
+
         // If the entity already exists in the registry, it is fine to update.  This is a normal case as the player
         // may have an item in their inventory (that the registry knows about) then wants to spawn it into the world.
         entityRegistry.AddOrUpdate(entity);

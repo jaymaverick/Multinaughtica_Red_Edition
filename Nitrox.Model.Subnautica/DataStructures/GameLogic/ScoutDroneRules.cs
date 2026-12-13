@@ -118,6 +118,36 @@ public static class ScoutDroneRules
         return Math.Max(0f, Math.Min(capacity - charge, RECHARGE_PER_SECOND * deltaTime));
     }
 
+    /// <summary>The operator sends the drone's battery at every whole unit it uses (it uses about 4 a minute at speed).</summary>
+    public const float CHARGE_STEP_FLYING = 1f;
+
+    /// <summary>The bay sends the battery every 5 units while it recharges it (4 a second: every whole unit would be four packets a second).</summary>
+    public const float CHARGE_STEP_RECHARGING = 5f;
+
+    /// <summary>
+    /// The writer of the drone's battery sends its charge to the others: the first time (<paramref name="lastSent" /> negative: nothing sent yet), when it crossed a multiple of <paramref name="step" />, when it ran
+    /// empty and when it became full (the last unit of a recharge and of a flight must arrive, or the others stay one step behind).
+    /// </summary>
+    public static bool ShouldSendCharge(float lastSent, float charge, float capacity, float step)
+    {
+        if (!IsNumber(charge))
+        {
+            return false;
+        }
+        if (!IsNumber(lastSent) || lastSent < 0f)
+        {
+            return true;
+        }
+        if (step <= 0f || !IsNumber(step))
+        {
+            step = 1f;
+        }
+        bool crossed = Math.Floor(lastSent / step) != Math.Floor(charge / step);
+        bool becameEmpty = charge <= 0f && lastSent > 0f;
+        bool becameFull = IsNumber(capacity) && capacity > 0f && charge >= capacity && lastSent < capacity;
+        return crossed || becameEmpty || becameFull;
+    }
+
     /// <summary>
     /// A creature's mouth can bite the drone: the attack is one that bites vehicles, and the drone is out of its dock and alive (a drone in its dock is part of the hull; a dead one is a wreck). The game's list of
     /// what a mouth can bite has no camera drone, so the mod counts the drone as a vehicle by this rule.

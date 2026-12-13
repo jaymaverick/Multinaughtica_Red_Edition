@@ -187,4 +187,20 @@ public class ScoutDroneRulesTest
         ScoutDroneRules.Recharge(float.NaN, 100f, 1f).Should().Be(0f);
         (ScoutDroneRules.BATTERY_CAPACITY / ScoutDroneRules.RECHARGE_PER_SECOND).Should().Be(25f, "a flat battery is full in 25 seconds");
     }
+
+    [TestMethod]
+    public void TheBatteryIsSentFirstAtEveryStepAndWhenItRunsEmptyOrBecomesFull()
+    {
+        ScoutDroneRules.ShouldSendCharge(-1f, 87.3f, 100f, 1f).Should().BeTrue("nothing was sent yet");
+        ScoutDroneRules.ShouldSendCharge(87.9f, 87.1f, 100f, 1f).Should().BeFalse("still the same whole unit");
+        ScoutDroneRules.ShouldSendCharge(87.1f, 86.9f, 100f, 1f).Should().BeTrue();
+        ScoutDroneRules.ShouldSendCharge(0.5f, 0f, 100f, 1f).Should().BeTrue("the last unit of a flight must arrive");
+        ScoutDroneRules.ShouldSendCharge(0f, 0f, 100f, 1f).Should().BeFalse();
+        ScoutDroneRules.ShouldSendCharge(41f, 44.9f, 100f, ScoutDroneRules.CHARGE_STEP_RECHARGING).Should().BeFalse("the bay sends every 5 units");
+        ScoutDroneRules.ShouldSendCharge(44.9f, 45.1f, 100f, ScoutDroneRules.CHARGE_STEP_RECHARGING).Should().BeTrue();
+        ScoutDroneRules.ShouldSendCharge(99.2f, 100f, 100f, ScoutDroneRules.CHARGE_STEP_RECHARGING).Should().BeTrue("the full battery must arrive");
+        ScoutDroneRules.ShouldSendCharge(100f, 100f, 100f, ScoutDroneRules.CHARGE_STEP_RECHARGING).Should().BeFalse();
+        ScoutDroneRules.ShouldSendCharge(50f, float.NaN, 100f, 1f).Should().BeFalse();
+        ScoutDroneRules.ShouldSendCharge(50.2f, 50.1f, 100f, 0.0001f).Should().BeTrue("a tiny step sends any change");
+    }
 }

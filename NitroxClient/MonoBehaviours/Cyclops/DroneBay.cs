@@ -790,6 +790,8 @@ public class DroneBay : MonoBehaviour
         if (drone)
         {
             drone.ShowOwnModel();
+            // the lights as the pilot left them and the battery go to everybody while this client is still the one that writes them
+            drone.SendFlightEnded();
             drone.LocalOperator = false;
             drone.TryGetNitroxId(out droneId);
         }

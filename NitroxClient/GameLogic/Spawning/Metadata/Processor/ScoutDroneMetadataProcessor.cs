@@ -8,7 +8,7 @@ using UnityEngine;
 namespace NitroxClient.GameLogic.Spawning.Metadata.Processor;
 
 /// <summary>
-/// The health of a Scout Drone arrives with the drone when it spawns and whenever the client that flies it is hit. The bay in the metadata needs nothing done here: the server sends the state of every bay
+/// The health, the battery and the lights of a Scout Drone arrive with the drone when it spawns and whenever the client that writes them reports them (the health: the one that flies it is hit; the battery and the lights: <see cref="ScoutDrone.ApplyServerState" />). The bay in the metadata needs nothing done here: the server sends the state of every bay
 /// (<see cref="CyclopsDroneState" />) to a client that joins, and the bay of the Cyclops puts the drone into its dock as soon as the drone exists on this client (<c>DroneBay.ApplyServerState</c>), however the drone
 /// came to exist.
 /// </summary>
@@ -23,7 +23,13 @@ public class ScoutDroneMetadataProcessor : EntityMetadataProcessor<ScoutDroneMet
 
     public override void ProcessMetadata(GameObject gameObject, ScoutDroneMetadata metadata)
     {
-        if (float.IsNaN(metadata.Health) || float.IsInfinity(metadata.Health) || metadata.Health < 0f || !gameObject.TryGetComponent(out ScoutDrone drone))
+        if (!gameObject.TryGetComponent(out ScoutDrone drone))
+        {
+            return;
+        }
+        // The battery and the lights of the client that writes them (the operator, or the bay that recharges the drone)
+        drone.ApplyServerState(metadata);
+        if (float.IsNaN(metadata.Health) || float.IsInfinity(metadata.Health) || metadata.Health < 0f)
         {
             return;
         }

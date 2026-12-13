@@ -137,6 +137,24 @@ public class CyclopsDroneBayProcessorTest
     }
 
     [TestMethod]
+    public async Task TheBatteryAndTheLightsOfTheDroneSurviveEveryChangeOfItsBay()
+    {
+        drone.Metadata = new ScoutDroneMetadata(null, false, ScoutDroneMetadata.HEALTH_UNKNOWN, 61f, true, ScoutDroneMetadata.LIGHTS_ON);
+
+        await Send(alice, CyclopsDroneBayKind.Load);
+        ScoutDroneMetadata loaded = drone.Metadata.Should().BeOfType<ScoutDroneMetadata>().Subject;
+        loaded.Charge.Should().Be(61f);
+        loaded.Lights.Should().Be(ScoutDroneMetadata.LIGHTS_ON);
+
+        await Send(alice, CyclopsDroneBayKind.Unload);
+        ScoutDroneMetadata loose = drone.Metadata.Should().BeOfType<ScoutDroneMetadata>().Subject;
+        loose.CyclopsId.Should().BeNull("the drone is in no bay");
+        loose.ChargeKnown.Should().BeTrue();
+        loose.Charge.Should().Be(61f);
+        loose.Lights.Should().Be(ScoutDroneMetadata.LIGHTS_ON);
+    }
+
+    [TestMethod]
     public async Task ARequestThatChangesNothingLeavesTheMetadataAlone()
     {
         await Send(alice, CyclopsDroneBayKind.Load);

@@ -2,6 +2,9 @@ using System.Collections.Generic;
 using Nitrox.Model.Core;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
+using NitroxClient.GameLogic;
+using NitroxClient.GameLogic.Drone;
 using NitroxClient.GameLogic.VehicleUpgrades;
 using UnityEngine;
 
@@ -35,6 +38,18 @@ public class ScoutDrone : MonoBehaviour
     private int probesLogged;
     private float nextProbe;
     private readonly List<Renderer> hiddenRenderers = [];
+
+    // ---- the battery and the lights for the other players (see SyncBatteryAndLights)
+
+    /// <summary>The lights as the server last said (or as this client last sent them): what every copy that is not flown here shows.</summary>
+    private byte serverLights = ScoutDroneMetadata.LIGHTS_UNKNOWN;
+
+    private float lastSentCharge = -1f;
+    private byte lastSentLights = ScoutDroneMetadata.LIGHTS_UNKNOWN;
+    private bool wasOperator;
+    private bool wasCharging;
+    private int lightsPutBack;
+    private const int LIGHTS_PUT_BACK_LOGGED = 12;
 
     /// <summary>How far in front of itself the drone keeps from a wall that it is stopped by (metres).</summary>
     private const float WALL_SKIN = 0.08f;
@@ -114,6 +129,7 @@ public class ScoutDrone : MonoBehaviour
         {
             creatureTarget.enabled = hunted;
         }
+        SyncBatteryAndLights();
         if (!docked && LocalOperator && Time.time >= nextBodyCheck)
         {
             // the operator's client moves the drone through physics: whatever made it kinematic or switched its collision off is undone (twice a second is soon enough for that)
@@ -385,13 +401,18 @@ public class ScoutDrone : MonoBehaviour
         }
         bool charging = false;
         // Exactly one client charges the drone in the dock: the one that simulates the Cyclops (the others would add the same energy to their copies of the battery; the battery's charge travels from the one that does)
-        if (camera.dockingPoint && Bay && Bay.Dock == camera.dockingPoint && Bay.IsRechargeAuthority)
+        // nor while another player flies the drone from the dock: their client writes the battery then (two writers would keep putting back each other's charge)
+        NitroxId bayCyclops = Bay ? Bay.CyclopsId : null;
+        bool flownElsewhere = !LocalOperator && bayCyclops != null && DroneSeats.IsTakenByOther(bayCyclops);
+        ChargingHere = false;
+        if (camera.dockingPoint && Bay && Bay.Dock == camera.dockingPoint && Bay.IsRechargeAuthority && !flownElsewhere)
         {
             float add = ScoutDroneRules.Recharge(camera.energyMixin.charge, camera.energyMixin.capacity, Time.deltaTime);
             if (add > 0f)
             {
                 camera.energyMixin.AddEnergy(add);
                 charging = true;
+                ChargingHere = true;
             }
         }
         if (charging)
@@ -401,6 +422,200 @@ public class ScoutDrone : MonoBehaviour
         else
         {
             camera.chargingSound.Stop();
+        }
+    }
+
+    /// <summary>This client charges the drone in the dock right now (it is the bay's recharge authority and nobody else flies the drone).</summary>
+    public bool ChargingHere { get; private set; }
+
+    /// <summary>This client writes the drone's battery: it flies the drone, or it recharges it in the dock. Every other client takes the charge from the server.</summary>
+    public bool IsChargeWriter => LocalOperator || ChargingHere;
+
+    public bool LightsOn => Camera && Camera.lightsParent && Camera.lightsParent.activeSelf;
+
+    /// <summary>The drone's battery as this client has it (false: it has none here yet).</summary>
+    public bool TryGetCharge(out float charge, out float capacity)
+    {
+        EnergyMixin mixin = Camera ? Camera.energyMixin : null;
+        charge = 0f;
+        capacity = 0f;
+        if (!mixin || mixin.capacity <= 0f)
+        {
+            return false;
+        }
+        charge = mixin.charge;
+        capacity = mixin.capacity;
+        return true;
+    }
+
+    private Battery InstalledBattery()
+    {
+        EnergyMixin mixin = Camera ? Camera.energyMixin : null;
+        InventoryItem stored = mixin && mixin.batterySlot != null ? mixin.batterySlot.storedItem : null;
+        return stored != null && stored.item ? stored.item.GetComponent<Battery>() : null;
+    }
+
+    /// <summary>
+    /// What this client reports of the drone (the metadata extractor's, used with every report of its health): the health, and the battery and the lights only where this client is the one that writes them (the
+    /// battery: <see cref="IsChargeWriter" />; the lights: <see cref="LocalOperator" />), so that a copy's view of them never goes to the server.
+    /// </summary>
+    public ScoutDroneMetadata Report()
+    {
+        LiveMixin live = Camera ? Camera.liveMixin : null;
+        float charge = 0f;
+        bool chargeKnown = IsChargeWriter && TryGetCharge(out charge, out _);
+        byte lights = LocalOperator && Camera && Camera.lightsParent ? ScoutDroneMetadata.LightsOf(LightsOn) : ScoutDroneMetadata.LIGHTS_UNKNOWN;
+        return new ScoutDroneMetadata(null, false, live ? live.health : ScoutDroneMetadata.HEALTH_UNKNOWN, charge, chargeKnown, lights);
+    }
+
+    /// <summary>
+    /// Every frame, on every client: the battery and the lights of the drone are the same for everybody.
+    /// <list type="bullet">
+    /// <item>The operator's client (the one that flies it) sends the lights when they change and the battery at every whole unit, and both when the flight begins and ends.</item>
+    /// <item>The client that recharges it in the dock sends the battery every few units and when it is full.</item>
+    /// <item>Every other copy shows the lights the server last sent: a copy whose lights change of their own (the game's code switches them on a copy too, e.g. when the control of the camera changes on
+    /// this client) is put back, and nothing is sent from a copy (the Seamoth's lights had that trap, MRE 1.9.0.6).</item>
+    /// </list>
+    /// </summary>
+    private void SyncBatteryAndLights()
+    {
+        if (LocalOperator)
+        {
+            if (!wasOperator)
+            {
+                // the flight begins: everything is sent once, as this client has it now
+                wasOperator = true;
+                lastSentCharge = -1f;
+                lastSentLights = ScoutDroneMetadata.LIGHTS_UNKNOWN;
+            }
+            // (an operator whose own client recharges the drone in the dock sends it at the bay's pace)
+            SendIfChanged(ChargingHere ? ScoutDroneRules.CHARGE_STEP_RECHARGING : ScoutDroneRules.CHARGE_STEP_FLYING, true, ChargingHere ? "flown, recharging in the bay" : "flying");
+            return;
+        }
+        wasOperator = false;
+        if (ChargingHere)
+        {
+            if (!wasCharging)
+            {
+                wasCharging = true;
+                lastSentCharge = -1f;
+            }
+            SendIfChanged(ScoutDroneRules.CHARGE_STEP_RECHARGING, false, "recharging in the bay");
+        }
+        else if (wasCharging)
+        {
+            wasCharging = false;
+            // the recharge stopped (full, or somebody took the drone out): the last charge is sent
+            SendIfChanged(0.0001f, false, "the recharge stopped");
+        }
+        KeepServerLights();
+    }
+
+    private void SendIfChanged(float step, bool withLights, string why)
+    {
+        bool chargeKnown = TryGetCharge(out float charge, out float capacity);
+        bool chargeDue = chargeKnown && ScoutDroneRules.ShouldSendCharge(lastSentCharge, charge, capacity, step);
+        byte lights = withLights && Camera && Camera.lightsParent ? ScoutDroneMetadata.LightsOf(LightsOn) : ScoutDroneMetadata.LIGHTS_UNKNOWN;
+        bool lightsDue = lights != ScoutDroneMetadata.LIGHTS_UNKNOWN && lights != lastSentLights;
+        if (chargeDue || lightsDue)
+        {
+            Send(why, withLights);
+        }
+    }
+
+    /// <summary>The flight ends on this client (called while it is still the operator): the lights as the pilot left them and the battery go to everybody.</summary>
+    public void SendFlightEnded()
+    {
+        if (LocalOperator)
+        {
+            Send("the flight ended", true);
+        }
+    }
+
+    private void Send(string why, bool withLights)
+    {
+        if (!this.TryGetNitroxId(out NitroxId id))
+        {
+            return;
+        }
+        // the health only from the operator (the lock holder's); the recharging client says nothing about it
+        LiveMixin live = Camera ? Camera.liveMixin : null;
+        float health = LocalOperator && live ? live.health : ScoutDroneMetadata.HEALTH_UNKNOWN;
+        bool chargeKnown = TryGetCharge(out float charge, out _);
+        byte lights = withLights && Camera && Camera.lightsParent ? ScoutDroneMetadata.LightsOf(LightsOn) : ScoutDroneMetadata.LIGHTS_UNKNOWN;
+        ScoutDroneMetadata report = new(null, false, health, charge, chargeKnown, lights);
+        NitroxServiceLocator.LocateService<Entities>().BroadcastMetadataUpdate(id, report);
+        if (report.ChargeKnown)
+        {
+            lastSentCharge = report.Charge;
+        }
+        if (report.Lights != ScoutDroneMetadata.LIGHTS_UNKNOWN)
+        {
+            lastSentLights = report.Lights;
+            // this client's own lights are what the server has now: once the flight ends the copy keeps them
+            serverLights = report.Lights;
+        }
+        string capacity = TryGetCharge(out _, out float cap) ? $"/{cap:F0}" : string.Empty;
+        Log.Info($"[VehicleUpgrades] scout drone: sent {(report.Lights != ScoutDroneMetadata.LIGHTS_UNKNOWN ? $"lights {(report.Lights == ScoutDroneMetadata.LIGHTS_ON ? "on" : "off")}, " : string.Empty)}battery {(report.ChargeKnown ? $"{report.Charge:F1}{capacity}" : "unknown")} ({why})");
+    }
+
+    /// <summary>A copy that is not flown here shows the lights the server last sent; whatever switched them on this copy is undone (and logged, the first times).</summary>
+    private void KeepServerLights()
+    {
+        MapRoomCamera camera = Camera;
+        if (serverLights == ScoutDroneMetadata.LIGHTS_UNKNOWN || !camera || !camera.lightsParent)
+        {
+            return;
+        }
+        bool wanted = serverLights == ScoutDroneMetadata.LIGHTS_ON;
+        if (camera.lightsParent.activeSelf == wanted)
+        {
+            return;
+        }
+        camera.lightsParent.SetActive(wanted);
+        if (lightsPutBack < LIGHTS_PUT_BACK_LOGGED)
+        {
+            lightsPutBack++;
+            Log.Info($"[VehicleUpgrades] scout drone: the lights of this copy changed on their own: put back {(wanted ? "on" : "off")}, as the server has them");
+        }
+    }
+
+    /// <summary>
+    /// The battery and the lights that the server sent (with the drone's spawn, when this client joins, and with every report of the client that writes them). Not taken while this client writes them itself.
+    /// </summary>
+    public void ApplyServerState(ScoutDroneMetadata metadata)
+    {
+        MapRoomCamera camera = Camera;
+        if (!camera)
+        {
+            return;
+        }
+        if (metadata.TryGetLights(out bool on) && !LocalOperator)
+        {
+            serverLights = metadata.Lights;
+            if (camera.lightsParent && camera.lightsParent.activeSelf != on)
+            {
+                camera.lightsParent.SetActive(on);
+                Log.Info($"[VehicleUpgrades] scout drone: lights {(on ? "on" : "off")} as the operator has them");
+            }
+        }
+        if (metadata.ChargeKnown && !IsChargeWriter)
+        {
+            Battery battery = InstalledBattery();
+            if (!battery)
+            {
+                Log.Info($"[VehicleUpgrades] scout drone: the battery {metadata.Charge:F1} arrived, but this copy has no battery yet to show it on");
+                return;
+            }
+            float charge = Mathf.Clamp(metadata.Charge, 0f, battery._capacity);
+            // straight into the field: the setter would send it back out (Battery_charge_set_Patch)
+            bool logged = Mathf.FloorToInt(battery._charge / 10f) != Mathf.FloorToInt(charge / 10f) || charge >= battery._capacity || charge <= 0f;
+            float before = battery._charge;
+            battery._charge = charge;
+            if (logged && !Mathf.Approximately(before, charge))
+            {
+                Log.Info($"[VehicleUpgrades] scout drone: battery {charge:F1}/{battery._capacity:F0} from the server (was {before:F1} on this copy)");
+            }
         }
     }
 

@@ -104,4 +104,59 @@ public class EntityMetadataUpdateProcessorTest
 
         EntityMetadataUpdateProcessor.IsBaseEntity(other).Should().BeFalse();
     }
+
+    private static WorldEntity Drone(EntityMetadata metadata = null)
+    {
+        WorldEntity drone = new(NitroxVector3.Zero, NitroxQuaternion.Identity, NitroxVector3.One, new NitroxTechType(ScoutDroneRules.ITEM_TECH_TYPE_NAME), 0, "classId", false, new NitroxId(), null);
+        drone.Metadata = metadata;
+        return drone;
+    }
+
+    [TestMethod]
+    public void TheOperatorsBatteryAndLightsAreKeptWithTheBay()
+    {
+        NitroxId cyclopsId = new();
+        WorldEntity drone = Drone(new ScoutDroneMetadata(cyclopsId, true, 300f));
+
+        ScoutDroneMetadata kept = EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, 280f, 73.5f, true, ScoutDroneMetadata.LIGHTS_ON));
+
+        kept.CyclopsId.Should().Be(cyclopsId, "the bay is the server's");
+        kept.Docked.Should().BeTrue();
+        kept.Health.Should().Be(280f);
+        kept.ChargeKnown.Should().BeTrue();
+        kept.Charge.Should().Be(73.5f);
+        kept.TryGetLights(out bool on).Should().BeTrue();
+        on.Should().BeTrue();
+        drone.Metadata.Should().BeSameAs(kept);
+    }
+
+    [TestMethod]
+    public void AReportThatDoesNotKnowTheBatteryTheLightsOrTheHealthLeavesThemAsTheServerHasThem()
+    {
+        WorldEntity drone = Drone(new ScoutDroneMetadata(null, false, 280f, 73.5f, true, ScoutDroneMetadata.LIGHTS_ON));
+
+        // a hit reported by the lock holder: the health only
+        ScoutDroneMetadata afterHit = EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, 250f));
+        afterHit.Health.Should().Be(250f);
+        afterHit.Charge.Should().Be(73.5f);
+        afterHit.Lights.Should().Be(ScoutDroneMetadata.LIGHTS_ON);
+
+        // the bay that recharges the drone: the battery only
+        ScoutDroneMetadata afterRecharge = EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, ScoutDroneMetadata.HEALTH_UNKNOWN, 95f, true, ScoutDroneMetadata.LIGHTS_UNKNOWN));
+        afterRecharge.Health.Should().Be(250f, "the recharging client says nothing about the health");
+        afterRecharge.Charge.Should().Be(95f);
+        afterRecharge.Lights.Should().Be(ScoutDroneMetadata.LIGHTS_ON);
+
+        // the operator switches the lights off
+        EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, 250f, 94f, true, ScoutDroneMetadata.LIGHTS_OFF)).Lights.Should().Be(ScoutDroneMetadata.LIGHTS_OFF);
+    }
+
+    [TestMethod]
+    public void ABatteryBeyondFullIsNotKept()
+    {
+        WorldEntity drone = Drone();
+
+        EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, 100f, 500f, true, ScoutDroneMetadata.LIGHTS_OFF)).Charge.Should().Be(ScoutDroneRules.BATTERY_CAPACITY);
+        EntityMetadataUpdateProcessor.StoreDrone(drone, new ScoutDroneMetadata(null, false, 100f, float.NaN, true, ScoutDroneMetadata.LIGHTS_OFF)).Charge.Should().Be(ScoutDroneRules.BATTERY_CAPACITY, "a charge that is no number is not known");
+    }
 }

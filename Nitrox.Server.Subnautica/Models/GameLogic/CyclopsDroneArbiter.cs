@@ -242,7 +242,7 @@ internal sealed class CyclopsDroneArbiter(IPacketSender packetSender) : ISession
                 if (!entityRegistry.TryGetEntityById(saved.CyclopsId, out Entity cyclops) || entity.TechType?.Name != ScoutDroneRules.ITEM_TECH_TYPE_NAME ||
                     !PowerTransferRules.IsCyclops(cyclops.TechType?.Name ?? string.Empty) || cyclops.Metadata is CyclopsMetadata { IsDestroyed: true })
                 {
-                    entity.Metadata = saved.Health == ScoutDroneMetadata.HEALTH_UNKNOWN ? null : new ScoutDroneMetadata(null, false, saved.Health);
+                    entity.Metadata = saved.KnowsNothingButTheBay ? null : saved.WithBay(null, false);
                     continue;
                 }
                 lock (gate)

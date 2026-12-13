@@ -112,14 +112,15 @@ internal sealed class CyclopsDroneBayProcessor(
             return;
         }
         bool held = arbiter.TryGetDrone(cyclopsId, out NitroxId bayDrone, out bool docked) && bayDrone.Equals(droneId);
-        float health = (drone.Metadata as ScoutDroneMetadata)?.Health ?? ScoutDroneMetadata.HEALTH_UNKNOWN;
+        // the health, the battery and the lights stay with the drone, whatever bay it is in
+        ScoutDroneMetadata stored = drone.Metadata as ScoutDroneMetadata ?? new ScoutDroneMetadata(null, false);
         if (held)
         {
-            drone.Metadata = new ScoutDroneMetadata(cyclopsId, docked, health);
+            drone.Metadata = stored.WithBay(cyclopsId, docked);
         }
         else
         {
-            drone.Metadata = health == ScoutDroneMetadata.HEALTH_UNKNOWN ? null : new ScoutDroneMetadata(null, false, health);
+            drone.Metadata = stored.KnowsNothingButTheBay ? null : stored.WithBay(null, false);
         }
         if (held && docked && entityRegistry.TryGetEntityById(cyclopsId, out WorldEntity? cyclops))
         {

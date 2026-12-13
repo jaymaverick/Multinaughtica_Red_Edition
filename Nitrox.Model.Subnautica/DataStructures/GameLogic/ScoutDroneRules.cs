@@ -136,6 +136,29 @@ public static class ScoutDroneRules
         return IsNumber(secondsLeft) && secondsLeft > 0f ? (int)Math.Ceiling(secondsLeft) : 0;
     }
 
+    /// <summary>
+    /// What a launch costs as a share of a full Cyclops, in whole percent as the helm shows its power: rounded to the nearest, and at least 1 when it costs anything, so a launch never reads as free.
+    /// -1 when the Cyclops' capacity is not known (no cells).
+    /// </summary>
+    public static int LaunchPercent(float cost, float maxPower)
+    {
+        if (!IsNumber(cost) || cost <= 0f)
+        {
+            return 0;
+        }
+        if (!IsNumber(maxPower) || maxPower <= 0f)
+        {
+            return -1;
+        }
+        return Math.Max(1, (int)Math.Round(100.0 * cost / maxPower, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>Whether a Cyclops with this much power can pay a launch (creative mode or no cost: always).</summary>
+    public static bool CanPayLaunch(float cost, float power, bool requiresPower)
+    {
+        return !requiresPower || !IsNumber(cost) || cost <= 0f || (IsNumber(power) && power >= cost);
+    }
+
     private static float Clamp01(float value) => Math.Min(1f, Math.Max(0f, value));
 
     private static bool IsNumber(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

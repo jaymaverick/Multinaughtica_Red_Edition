@@ -385,12 +385,34 @@ public class DroneBay : MonoBehaviour
         {
             return $"drone out, {Mathf.CeilToInt(DroneSeats.SecondsLeft(id))} s";
         }
+        if (!HasLaunchPower())
+        {
+            return "no power";
+        }
         float cooldown = DroneSeats.CooldownLeft(id);
         if (cooldown > 0f)
         {
             return $"next drone in {Mathf.CeilToInt(cooldown)} s";
         }
         return state == State.Requesting || state == State.Launching ? "launching" : "ready";
+    }
+
+    /// <summary>
+    /// Whether the Cyclops' cells hold what a launch costs, as this client sees them (creative mode: always). While they do not, the terminal reads "no power" in place of the wait for the next
+    /// drone, and the launch is not asked for; the server's wait still runs, so the launch is ready as soon as the power is back if the wait is over by then.
+    /// </summary>
+    private bool HasLaunchPower()
+    {
+        PowerRelay relay = subRoot ? subRoot.powerRelay : null;
+        return ScoutDroneRules.CanPayLaunch(VehicleUpgradeSettings.DroneLaunchEnergy, relay ? relay.GetPower() : 0f, GameModeUtils.RequiresPower());
+    }
+
+    /// <summary>The cost of a launch as the helm shows power: a share of a full Cyclops ("5%"), or the energy when the capacity is not known.</summary>
+    private string LaunchCostText()
+    {
+        PowerRelay relay = subRoot ? subRoot.powerRelay : null;
+        int percent = ScoutDroneRules.LaunchPercent(VehicleUpgradeSettings.DroneLaunchEnergy, relay ? relay.GetMaxPower() : 0f);
+        return percent >= 0 ? $"{percent}%" : $"{Mathf.RoundToInt(VehicleUpgradeSettings.DroneLaunchEnergy)} energy";
     }
 
     /// <summary>What the left screen shows (called with every refresh of the bay).</summary>
@@ -402,12 +424,17 @@ public class DroneBay : MonoBehaviour
         }
         string pilot = DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat) ? seat.Name : string.Empty;
         float cooldown = DroneSeats.CooldownLeft(id);
-        bool canLaunch = state == State.Idle && string.IsNullOrEmpty(pilot) && cooldown <= 0f;
+        bool hasPower = HasLaunchPower();
+        bool canLaunch = state == State.Idle && string.IsNullOrEmpty(pilot) && cooldown <= 0f && hasPower;
         string hover = Language.main.Get("Nitrox_DroneConsoleLaunch");
-        string hint = string.Format(Language.main.Get("Nitrox_DroneConsoleLaunchHint"), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLaunchEnergy), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLifetimeSeconds));
+        string hint = string.Format(Language.main.Get("Nitrox_DroneConsoleLaunchHint"), LaunchCostText(), Mathf.RoundToInt(VehicleUpgradeSettings.DroneLifetimeSeconds));
         if (!string.IsNullOrEmpty(pilot))
         {
             hint = seat.Session == DroneSeats.LocalSession ? Language.main.Get("Nitrox_DroneConsoleFlying") : string.Format(Language.main.Get("Nitrox_DroneConsoleOccupied"), pilot);
+        }
+        else if (!hasPower)
+        {
+            hint = string.Format(Language.main.Get("Nitrox_DroneConsoleNoPower"), LaunchCostText());
         }
         else if (cooldown > 0f)
         {
@@ -428,6 +455,11 @@ public class DroneBay : MonoBehaviour
             if (DroneSeats.IsTakenByOther(id) && DroneSeats.TryGetOperator(id, out DroneSeats.Seat seat))
             {
                 ErrorMessage.AddMessage($"{seat.Name} is flying the Scout Drone");
+                return;
+            }
+            if (!HasLaunchPower())
+            {
+                ErrorMessage.AddMessage(string.Format(Language.main.Get("Nitrox_DroneConsoleNoPower"), LaunchCostText()));
                 return;
             }
             float cooldown = DroneSeats.CooldownLeft(id);

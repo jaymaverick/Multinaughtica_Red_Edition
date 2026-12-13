@@ -158,6 +158,27 @@ public class ScoutDroneRulesTest
     }
 
     [TestMethod]
+    public void TheLaunchCostReadsAsAShareOfAFullCyclops()
+    {
+        ScoutDroneRules.LaunchPercent(50f, 1200f).Should().Be(4, "6 power cells hold 1200: 4.2 %");
+        ScoutDroneRules.LaunchPercent(54f, 1200f).Should().Be(5, "4.5 % rounds up");
+        ScoutDroneRules.LaunchPercent(50f, 6000f).Should().Be(1, "6 ion cells: below 1 % still reads 1 %");
+        ScoutDroneRules.LaunchPercent(0f, 1200f).Should().Be(0);
+        ScoutDroneRules.LaunchPercent(50f, 0f).Should().Be(-1);
+        ScoutDroneRules.LaunchPercent(float.NaN, 1200f).Should().Be(0);
+    }
+
+    [TestMethod]
+    public void ALaunchNeedsTheWholeCostInTheCellsUnlessPowerIsFree()
+    {
+        ScoutDroneRules.CanPayLaunch(50f, 49.9f, true).Should().BeFalse();
+        ScoutDroneRules.CanPayLaunch(50f, 50f, true).Should().BeTrue();
+        ScoutDroneRules.CanPayLaunch(50f, 0f, false).Should().BeTrue("creative mode");
+        ScoutDroneRules.CanPayLaunch(0f, 0f, true).Should().BeTrue();
+        ScoutDroneRules.CanPayLaunch(50f, float.NaN, true).Should().BeFalse();
+    }
+
+    [TestMethod]
     public void TheWaitsAreInTheRightOrder()
     {
         (ScoutDroneRules.PAY_TIMEOUT_MILLISECONDS / 1000f).Should().BeLessThan(ScoutDroneRules.REQUEST_TIMEOUT_SECONDS, "the server gives a payment up before the client gives its request up, so the client hears why");

@@ -231,7 +231,7 @@ public static class DroneSeats
             CyclopsDroneSeatReason.SeatedElsewhere => "You are flying the Scout Drone of another Cyclops",
             CyclopsDroneSeatReason.NotAboard => "You have to be aboard the Cyclops",
             CyclopsDroneSeatReason.Cooldown => $"The next Scout Drone is ready in {Mathf.CeilToInt(packet.Seconds)} s",
-            CyclopsDroneSeatReason.NoPower => $"The Cyclops has not the {VehicleUpgradeSettings.DroneLaunchEnergy:F0} energy a Scout Drone takes",
+            CyclopsDroneSeatReason.NoPower => "The Cyclops has too little power for a Scout Drone",
             CyclopsDroneSeatReason.NoModule => "The Cyclops has no Cyclops Drone Bay",
             CyclopsDroneSeatReason.NoSimulator => "Nobody is running the Cyclops: no drone can be launched",
             CyclopsDroneSeatReason.Busy => "The Scout Drone is being launched",

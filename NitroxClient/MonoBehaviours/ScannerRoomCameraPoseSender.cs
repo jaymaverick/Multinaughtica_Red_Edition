@@ -38,7 +38,13 @@ public class ScannerRoomCameraPoseSender : MonoBehaviour
 
     public void Update()
     {
-        if (roomId == null || Time.unscaledTime < nextSend)
+        if (roomId == null)
+        {
+            return;
+        }
+        // also kept full here while flown, in case the game skips its recharge step for a camera out of its dock
+        ScannerRoomCameraBattery.KeepFull(GetComponent<MapRoomCamera>());
+        if (Time.unscaledTime < nextSend)
         {
             return;
         }

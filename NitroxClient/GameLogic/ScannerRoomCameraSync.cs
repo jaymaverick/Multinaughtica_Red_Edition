@@ -19,8 +19,8 @@ namespace NitroxClient.GameLogic;
 /// <see cref="MapRoomCameraBatteries" />); what is shared is where each one is: when a player lets go of a dock camera, out in the water or back in its dock, the server stores it in the
 /// room's <see cref="MapRoomMetadata" /> (<see cref="MapRoomCameraMoved" />) and every other client puts its copy there, also when it joins later and after a restart.
 /// <para>
-/// A camera is known by its room's id and its dock's number (<see cref="ScannerRoomCameraRules.OrderDocks" />). Not shared yet: the flight itself (the others see the camera move only once
-/// it is let go), who may fly it (two players can fly their copies at once, the last one to let go decides) and the battery.
+/// A camera is known by its room's id and its dock's number (<see cref="ScannerRoomCameraRules.OrderDocks" />). The flight and who flies it are
+/// <see cref="ScannerRoomCameraFlight" />'s; the battery is never shared because it is always full (<see cref="ScannerRoomCameraBattery" />).
 /// </para>
 /// </summary>
 public static class ScannerRoomCameraSync

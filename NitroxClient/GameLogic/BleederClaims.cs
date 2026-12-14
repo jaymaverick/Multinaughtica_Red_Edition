@@ -167,4 +167,24 @@ public static class BleederClaims
             attack.active = false;
         }
     }
+
+    /// <summary>
+    /// Every Bleeder that hangs on this player lets go (the player got into a vehicle or onto a Seamoth's rider bar, where no Bleeder can reach them in single player).
+    /// </summary>
+    public static void DetachAllFrom(Player player)
+    {
+        if (!player)
+        {
+            return;
+        }
+        foreach (AttachAndSuck bleeder in UnityEngine.Object.FindObjectsOfType<AttachAndSuck>())
+        {
+            BleederAttachTarget target = bleeder ? bleeder.currentTarget : null;
+            if (target && (target.transform == player.transform || target.transform.IsChildOf(player.transform)))
+            {
+                Log.Info($"[Bleeder] {bleeder.name} lets go of the local player, who is in a vehicle or on a rider bar now");
+                bleeder.SetDetached();
+            }
+        }
+    }
 }

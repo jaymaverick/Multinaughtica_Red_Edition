@@ -14,4 +14,13 @@ public sealed partial class Vehicle_OnPilotModeBegin_Patch : NitroxPatch, IDynam
         // Somebody on this client got into a vehicle that it tows (the tower's own player included, who keeps the lock): the tow is over
         VehicleTows.OnPilotEntered(__instance);
     }
+
+    public static void Postfix(Vehicle __instance)
+    {
+        // The local player got in: a Bleeder that hangs on them lets go, it would bite the vehicle otherwise
+        if (Player.main && Player.main.GetVehicle() == __instance)
+        {
+            BleederClaims.DetachAllFrom(Player.main);
+        }
+    }
 }

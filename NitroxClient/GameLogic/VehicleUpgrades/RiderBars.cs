@@ -211,6 +211,8 @@ public static class RiderBars
         player.EnterLockedMode(bar.Anchor, true);
         player.armsController.SetWorldIKTarget(bar.LeftHand, bar.RightHand);
         player.gameObject.EnsureComponent<LocalRider>();
+        // A rider counts as inside the Seamoth: a Bleeder on the player lets go, and no new one takes hold while they ride (AttachAndSuck_OnCollisionEnter_Patch)
+        BleederClaims.DetachAllFrom(player);
         Log.Info($"[VehicleUpgrades] rider bar: holding on to {bar.VehicleId}");
     }
 

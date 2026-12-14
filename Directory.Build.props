@@ -13,7 +13,7 @@
              the server log and the game's loading screen. It is also part of the connection key (CoopProtocol), so two different releases cannot join each other.
              When the fork moves to a new Nitrox base (say 1.10.0), change <Version> to it and start the last number again at 1 (1.10.0.1).
              <Version> stays the upstream Nitrox version on purpose: saves and backups are marked with it. -->
-        <MreVersion>1.9.0.11</MreVersion>
+        <MreVersion>1.9.0.12</MreVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Prefer32Bit>false</Prefer32Bit>
         <DebugType>embedded</DebugType>

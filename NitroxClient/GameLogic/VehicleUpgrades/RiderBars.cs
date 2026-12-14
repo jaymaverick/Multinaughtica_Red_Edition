@@ -211,25 +211,9 @@ public static class RiderBars
         player.EnterLockedMode(bar.Anchor, true);
         player.armsController.SetWorldIKTarget(bar.LeftHand, bar.RightHand);
         player.gameObject.EnsureComponent<LocalRider>();
-        DetachBleeders(player);
+        // A rider counts as inside the Seamoth: a Bleeder on the player lets go, and no new one takes hold while they ride (AttachAndSuck_OnCollisionEnter_Patch)
+        BleederClaims.DetachAllFrom(player);
         Log.Info($"[VehicleUpgrades] rider bar: holding on to {bar.VehicleId}");
-    }
-
-    /// <summary>
-    /// A rider counts as inside the Seamoth: a Bleeder that hangs on the player when they grab the bar lets go, as no new one can take hold while they ride
-    /// (<c>AttachAndSuck_OnCollisionEnter_Patch</c>). Otherwise its attack goes on against a player who is a child of the Seamoth.
-    /// </summary>
-    private static void DetachBleeders(Player player)
-    {
-        foreach (AttachAndSuck bleeder in UnityEngine.Object.FindObjectsOfType<AttachAndSuck>())
-        {
-            BleederAttachTarget target = bleeder ? bleeder.currentTarget : null;
-            if (target && (target.transform == player.transform || target.transform.IsChildOf(player.transform)))
-            {
-                Log.Info($"[VehicleUpgrades] rider bar: {bleeder.name} lets go of the player who grabbed the bar");
-                bleeder.SetDetached();
-            }
-        }
     }
 
     /// <summary>

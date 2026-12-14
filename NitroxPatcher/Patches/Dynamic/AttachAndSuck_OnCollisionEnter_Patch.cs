@@ -11,7 +11,9 @@ namespace NitroxPatcher.Patches.Dynamic;
 /// valid (target free, 4 s since the last attack, player not in a sub or a walkable interior, attackable); when it accepted a new target, the local player asks for the exclusive
 /// simulation lock of the Bleeder so that the attack, which only runs on the client that simulates the creature, runs here (<see cref="BleederClaims" />).
 /// A player on a Seamoth's rider bar is a child of the Seamoth and counts as inside it: vanilla's contact check does not know the rider bar and took a Bleeder that bumped into the hull
-/// as a contact with the rider, and the attached Bleeder's attack then wore the Seamoth down until it exploded. No contact is accepted while the local player rides.
+/// as a contact with the rider, and the attached Bleeder's attack then wore the Seamoth down until it exploded. The same happened to a player piloting a Seamoth: the copy of a Bleeder that
+/// another player simulates is pushed into the hull and took the pilot as its target, and its bites (5 every second, without a dealer) went to the vehicle. No contact is accepted while the local
+/// player rides, pilots a vehicle or is inside a sub.
 /// </summary>
 public sealed partial class AttachAndSuck_OnCollisionEnter_Patch : NitroxPatch, IDynamicPatch
 {
@@ -20,7 +22,8 @@ public sealed partial class AttachAndSuck_OnCollisionEnter_Patch : NitroxPatch, 
     public static bool Prefix(AttachAndSuck __instance, out BleederAttachTarget __state)
     {
         __state = __instance.currentTarget;
-        return !RiderBars.IsLocalRiding;
+        Player player = Player.main;
+        return !RiderBars.IsLocalRiding && !(player && (player.GetVehicle() || player.IsInSub()));
     }
 
     public static void Postfix(AttachAndSuck __instance, BleederAttachTarget __state)

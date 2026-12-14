@@ -29,6 +29,11 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
             LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: impact with a small fish");
             return false;
         }
+        if (IsBleederBiteOnVehicle(__instance, originalDamage, dealer))
+        {
+            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: a Bleeder hangs on the local player");
+            return false;
+        }
         if (originalDamage > 0f && __instance.GetComponent<Vehicle>())
         {
             LogVehicleHit(__instance, originalDamage, type, dealer, "applied or relayed as usual");
@@ -152,6 +157,16 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
     private static float lastVehicleHitLogTime = float.NegativeInfinity;
 
     /// <summary>
+    /// The bite of a Bleeder that hangs on the player has no dealer. When that player sits in a vehicle (a Bleeder took hold of them through the hull, which only co-op allows), the bites went to
+    /// the vehicle, 5 every second, until it exploded. Dealer-less damage to a vehicle is dropped while a Bleeder hangs on the local player, unless another creature's attack names itself
+    /// (<see cref="GetVehicleDamageDealer" />).
+    /// </summary>
+    private static bool IsBleederBiteOnVehicle(LiveMixin liveMixin, float damage, GameObject dealer)
+    {
+        return damage > 0f && !GetVehicleDamageDealer(dealer) && liveMixin.GetComponent<Vehicle>() && BleederClaims.IsLocalPlayerHeld();
+    }
+
+    /// <summary>
     /// At most once a second: a hit on a vehicle, with its type, its dealer and what was done with it (to tell where a vehicle's damage comes from when it should not take any).
     /// </summary>
     private static void LogVehicleHit(LiveMixin vehicleLiveMixin, float damage, DamageType type, GameObject dealer, string outcome)
@@ -162,7 +177,7 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         }
         lastVehicleHitLogTime = Time.time;
         string held = vehicleLiveMixin.TryGetNitroxId(out NitroxId vehicleId) && Resolve<SimulationOwnership>().HasAnyLockType(vehicleId) ? "held here" : "held elsewhere";
-        Log.Info($"[VehicleDamage] {vehicleLiveMixin.name} ({held}) hit for {damage:F1} {type} by {(dealer ? dealer.name : "no dealer")}, health {vehicleLiveMixin.health:F1}: {outcome}");
+        Log.Info($"[VehicleDamage] {vehicleLiveMixin.name} {(vehicleId != null ? vehicleId.ToString() : "no id")} ({held}) hit for {damage:F1} {type} by {(dealer ? dealer.name : "no dealer")}, health {vehicleLiveMixin.health:F1}: {outcome}");
     }
 
     /// <summary>

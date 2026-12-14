@@ -19,26 +19,6 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         // Persist the previous health value
         __state = __instance.health;
 
-        // Small fish never hurt a vehicle in single player; in co-op they do when they go for a player on the rider bar (SmallCreatureVehicleRules)
-        if (IsSmallCreatureHitOnVehicle(__instance, dealer))
-        {
-            return false;
-        }
-        if (__instance == DealDamageOnImpact_OnCollisionEnter_Patch.ShieldedVehicle && __instance)
-        {
-            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: impact with a small fish");
-            return false;
-        }
-        if (IsBleederBiteOnVehicle(__instance, originalDamage, dealer))
-        {
-            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: a Bleeder hangs on the local player or on someone in the vehicle");
-            return false;
-        }
-        if (originalDamage > 0f && __instance.GetComponent<Vehicle>())
-        {
-            LogVehicleHit(__instance, originalDamage, type, dealer, "applied or relayed as usual");
-        }
-
         // Only the simulating player changes a creature's health (see CreatureHealthManager)
         if (CreatureHealthManager.IsHealthSynced(__instance, out NitroxId creatureId))
         {
@@ -149,79 +129,6 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         {
             Log.Info($"[CreatureAttackedPlayer] relaying bite of creature {creatureId} ({creature.name}) on {remotePlayerIdentifier.RemotePlayer.PlayerName}: damage {damage}");
             Resolve<IPacketSender>().Send(new CreatureAttackedPlayer(remotePlayerIdentifier.RemotePlayer.SessionId, creatureId, damage, type, position.ToDto()));
-        }
-        return true;
-    }
-
-    private static float lastSmallCreatureHitLogTime = float.NegativeInfinity;
-    private static float lastVehicleHitLogTime = float.NegativeInfinity;
-
-    /// <summary>
-    /// The bite of a Bleeder has no dealer. When the player it hangs on is inside a vehicle's hierarchy (a pilot, or a rider's body on the rider bar), the bites went to the vehicle, 5 every
-    /// second, until it exploded. Dealer-less damage to a vehicle is dropped while a Bleeder hangs on the local player or on anyone in the vehicle, unless another creature's attack names
-    /// itself (<see cref="GetVehicleDamageDealer" />).
-    /// </summary>
-    private static bool IsBleederBiteOnVehicle(LiveMixin liveMixin, float damage, GameObject dealer)
-    {
-        if (!(damage > 0f) || GetVehicleDamageDealer(dealer) || !liveMixin.GetComponent<Vehicle>())
-        {
-            return false;
-        }
-        if (BleederClaims.IsLocalPlayerHeld())
-        {
-            return true;
-        }
-        foreach (BleederAttachTarget target in liveMixin.GetComponentsInChildren<BleederAttachTarget>(true))
-        {
-            if (target.occupied)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// At most once a second: a hit on a vehicle, with its type, its dealer and what was done with it (to tell where a vehicle's damage comes from when it should not take any).
-    /// </summary>
-    private static void LogVehicleHit(LiveMixin vehicleLiveMixin, float damage, DamageType type, GameObject dealer, string outcome)
-    {
-        if (Time.time - lastVehicleHitLogTime < 1f)
-        {
-            return;
-        }
-        lastVehicleHitLogTime = Time.time;
-        string held = vehicleLiveMixin.TryGetNitroxId(out NitroxId vehicleId) && Resolve<SimulationOwnership>().HasAnyLockType(vehicleId) ? "held here" : "held elsewhere";
-        Log.Info($"[VehicleDamage] {vehicleLiveMixin.name} {(vehicleId != null ? vehicleId.ToString() : "no id")} ({held}) hit for {damage:F1} {type} by {(dealer ? dealer.name : "no dealer")}, health {vehicleLiveMixin.health:F1}: {outcome}");
-    }
-
-    /// <summary>
-    /// A hit on a vehicle (Seamoth, Prawn Suit) from a Biter, Bleeder or Blighter (<see cref="SmallCreatureVehicleRules" />): dropped on every client, before it can change the health
-    /// or be relayed to the vehicle's simulating player. Logged at most once every 5 seconds.
-    /// </summary>
-    private static bool IsSmallCreatureHitOnVehicle(LiveMixin liveMixin, GameObject dealer)
-    {
-        if (!dealer || !liveMixin.GetComponent<Vehicle>())
-        {
-            return false;
-        }
-
-        Creature creature = dealer.GetComponentInParent<Creature>();
-        if (!creature)
-        {
-            return false;
-        }
-
-        TechType tech = CraftData.GetTechType(creature.gameObject);
-        if (!SmallCreatureVehicleRules.CannotHurtVehicles(tech))
-        {
-            return false;
-        }
-
-        if (Time.time - lastSmallCreatureHitLogTime >= 5f)
-        {
-            lastSmallCreatureHitLogTime = Time.time;
-            Log.Info($"[CreatureAttackedVehicle] ignored a hit of a {tech} on {liveMixin.name}: small fish do not hurt vehicles");
         }
         return true;
     }

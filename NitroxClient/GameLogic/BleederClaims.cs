@@ -169,20 +169,6 @@ public static class BleederClaims
     }
 
     /// <summary>
-    /// True while a Bleeder hangs on the local player (the player's <c>BleederAttachTarget</c> is occupied).
-    /// </summary>
-    public static bool IsLocalPlayerHeld()
-    {
-        Player player = Player.main;
-        if (!player)
-        {
-            return false;
-        }
-        BleederAttachTarget target = player.GetComponentInChildren<BleederAttachTarget>(true);
-        return target && target.occupied;
-    }
-
-    /// <summary>
     /// Every Bleeder that hangs on this player lets go (the player got into a vehicle or onto a Seamoth's rider bar, where no Bleeder can reach them in single player).
     /// </summary>
     public static void DetachAllFrom(Player player)

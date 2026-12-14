@@ -15,6 +15,7 @@ using Nitrox.Model.GameLogic.FMOD;
 using Nitrox.Model.GameLogic.PlayerAnimation;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.MultiplayerSession;
+using Nitrox.Model.Subnautica.Packets;
 using UnityEngine;
 using UWE;
 
@@ -78,6 +79,13 @@ public class RemotePlayer : INitroxPlayer
 
     /// <summary>True from the moment the player sits down on a bench or chair until he starts to stand up (<see cref="SetSeated" />).</summary>
     public bool IsSeated { get; private set; }
+
+    /// <summary>The last bench state put on this player's animator, and when (Time.time) it was put there: BenchChangedProcessor uses them to play a stand-up that arrived together with its UNSET.</summary>
+    public BenchChanged.BenchChangeState BenchAnimationState { get; set; } = BenchChanged.BenchChangeState.UNSET;
+    public float BenchAnimationStateTime { get; set; }
+
+    /// <summary>Counts the bench packets of this player: a delayed UNSET that sees a newer packet came in meanwhile is dropped.</summary>
+    public int BenchPacketGeneration { get; set; }
 
     /// <summary>The equipment the player wears, as his last metadata said: shown again when he gets up (in bed it is hidden).</summary>
     private List<TechType> wornEquipment = [];
@@ -621,6 +629,7 @@ public class RemotePlayer : INitroxPlayer
 
         IsSeated = seated;
         UpdateEquipmentVisibility(wornEquipment);
+        Log.Info($"[Chairs] {PlayerName} {(seated ? "sits, gear hidden" : $"stands up, gear shown: {(wornEquipment.Count == 0 ? "none worn" : string.Join(", ", wornEquipment))}")}");
     }
 
     /// <summary>

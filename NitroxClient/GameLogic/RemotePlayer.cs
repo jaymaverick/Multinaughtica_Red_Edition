@@ -15,6 +15,7 @@ using Nitrox.Model.GameLogic.FMOD;
 using Nitrox.Model.GameLogic.PlayerAnimation;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.MultiplayerSession;
+using Nitrox.Model.Subnautica.Packets;
 using UnityEngine;
 using UWE;
 
@@ -75,6 +76,16 @@ public class RemotePlayer : INitroxPlayer
 
     /// <summary>The entity of the bed this player lies in (<see cref="EnterBed" />), or null.</summary>
     public Transform BedRoot { get; private set; }
+
+    /// <summary>True from the moment the player sits down on a bench or chair until he starts to stand up (<see cref="SetSeated" />).</summary>
+    public bool IsSeated { get; private set; }
+
+    /// <summary>The last bench state put on this player's animator, and when (Time.time) it was put there: BenchChangedProcessor uses them to play a stand-up that arrived together with its UNSET.</summary>
+    public BenchChanged.BenchChangeState BenchAnimationState { get; set; } = BenchChanged.BenchChangeState.UNSET;
+    public float BenchAnimationStateTime { get; set; }
+
+    /// <summary>Counts the bench packets of this player: a delayed UNSET that sees a newer packet came in meanwhile is dropped.</summary>
+    public int BenchPacketGeneration { get; set; }
 
     /// <summary>The equipment the player wears, as his last metadata said: shown again when he gets up (in bed it is hidden).</summary>
     private List<TechType> wornEquipment = [];
@@ -604,8 +615,21 @@ public class RemotePlayer : INitroxPlayer
     public void UpdateEquipmentVisibility(List<TechType> equippedItems)
     {
         wornEquipment = equippedItems;
-        // A sleeper is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
-        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot ? new List<TechType>() : equippedItems);
+        // A sleeper, and a player sitting on a bench or chair, is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
+        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot || IsSeated ? new List<TechType>() : equippedItems);
+    }
+
+    /// <summary>Marks the player as sitting on a bench or chair (or not anymore): his diving gear is hidden while he sits, as in a bed.</summary>
+    public void SetSeated(bool seated)
+    {
+        if (IsSeated == seated)
+        {
+            return;
+        }
+
+        IsSeated = seated;
+        UpdateEquipmentVisibility(wornEquipment);
+        Log.Info($"[Chairs] {PlayerName} {(seated ? "sits, gear hidden" : $"stands up, gear shown: {(wornEquipment.Count == 0 ? "none worn" : string.Join(", ", wornEquipment))}")}");
     }
 
     /// <summary>

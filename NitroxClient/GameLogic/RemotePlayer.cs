@@ -7,6 +7,7 @@ using NitroxClient.GameLogic.PlayerLogic.PlayerModel;
 using NitroxClient.GameLogic.PlayerLogic.PlayerModel.Abstract;
 using NitroxClient.GameLogic.PlayerLogic.PlayerModel.Equipment.Abstract;
 using NitroxClient.GameLogic.PlayerModels;
+using NitroxClient.GameLogic.Settings;
 using NitroxClient.MonoBehaviours;
 using NitroxClient.MonoBehaviours.Cyclops;
 using NitroxClient.MonoBehaviours.Gui.HUD;
@@ -107,7 +108,7 @@ public class RemotePlayer : INitroxPlayer
     public RemotePoseTracker PoseTracker { get; } = new();
 
     /// <summary>
-    /// Where a player who pilots a <see cref="PilotingChair" /> has his root, relative to <c>PilotingChair.sittingPosition</c> (vanilla: local position (0, 1, 0)).
+    /// Where a player who pilots a <see cref="PilotingChair" /> has his root, relative to <c>PilotingChair.sittingPosition</c> (vanilla: local position (0, 1, 0)). Only used for the height when he has no pawn.
     /// </summary>
     private static readonly Vector3 PILOT_ROOT_OFFSET_IN_CHAIR = new(0f, 1f, 0f);
 
@@ -328,11 +329,10 @@ public class RemotePlayer : INitroxPlayer
 
             if (PilotingChair)
             {
-                Attach(PilotingChair.sittingPosition.transform);
-                // The local player sits with his root 1 m above this locator (vanilla parents Player.main to it at local position (0, 1, 0), measured with the harness command pilotdump):
-                // a body at the locator itself was rendered 1 m too low, its head at seat height and the hips under the seat
-                Body.transform.localPosition = PILOT_ROOT_OFFSET_IN_CHAIR;
-                ArmsController.SetWorldIKTarget(PilotingChair.leftHandPlug, PilotingChair.rightHandPlug);
+                // The copy of a pilot stands upright at the helm in the walking pose, facing the wheel (PlacePilotAtHelm). The game's own steering pose (animator "cyclops_steering" with the body
+                // hung from sittingPosition) was drawn twisted and stretched, with the feet up at the wheel
+                PlacePilotAtHelm();
+                ApplyPilotHands();
 
                 if (cyclopsMovementReplicator)
                 {
@@ -343,8 +343,6 @@ public class RemotePlayer : INitroxPlayer
                 {
                     SkyEnvironmentChanged.Broadcast(Body, SubRoot);
                 }
-
-                AnimationController.UpdatePlayerAnimations = false;
             }
             else
             {
@@ -359,7 +357,72 @@ public class RemotePlayer : INitroxPlayer
 
             bool isKinematic = newPilotingChair;
             UWE.Utils.SetIsKinematicAndUpdateInterpolation(RigidBody, isKinematic, true);
-            AnimationController["cyclops_steering"] = newPilotingChair;
+            AnimationController["cyclops_steering"] = false;
+            AnimationController.Velocity = Vector3.zero;
+            AnimationController.UpdatePlayerAnimations = true;
+        }
+    }
+
+    /// <summary>
+    /// Stands the body of a pilot at the helm of his Cyclops: a child of the Cyclops (not of <c>sittingPosition</c>), at the spot of the helm, at the height of his pawn (the walking height that
+    /// puts the feet on the floor; the vanilla height above <c>sittingPosition</c> without one), turned upright towards the wheel, in the walking pose with no speed: he stands still there.
+    /// </summary>
+    private void PlacePilotAtHelm()
+    {
+        Transform seat = PilotingChair.sittingPosition ? PilotingChair.sittingPosition.transform : PilotingChair.transform;
+        Transform hull = SubRoot ? SubRoot.transform : seat.parent;
+        if (!hull)
+        {
+            Attach(seat);
+            Body.transform.localPosition = PILOT_ROOT_OFFSET_IN_CHAIR;
+            return;
+        }
+
+        Attach(hull, true);
+
+        Vector3 seatLocal = hull.InverseTransformPoint(seat.position);
+        float height = Pawn != null && Pawn.Handle ? Pawn.Handle.transform.localPosition.y : hull.InverseTransformPoint(seat.TransformPoint(PILOT_ROOT_OFFSET_IN_CHAIR)).y;
+
+        // Faces the middle of the two hand plugs of the wheel, on the floor of the hull; the forward of the seat if those are missing or straight above it
+        Vector3 forward = Vector3.zero;
+        if (PilotingChair.leftHandPlug && PilotingChair.rightHandPlug)
+        {
+            Vector3 wheel = (PilotingChair.leftHandPlug.position + PilotingChair.rightHandPlug.position) * 0.5f;
+            forward = hull.InverseTransformDirection(wheel - seat.position);
+        }
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 1e-4f)
+        {
+            forward = hull.InverseTransformDirection(seat.forward);
+            forward.y = 0f;
+        }
+
+        Body.transform.localPosition = new Vector3(seatLocal.x, height, seatLocal.z);
+        Body.transform.localRotation = forward.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(forward.normalized, Vector3.up) : Quaternion.identity;
+
+        // In the hull he walks, whatever his last report said: the swimming pose would lie him down
+        SetWalkingInHull(true);
+        Log.Info($"[{nameof(RemotePlayer)}] {PlayerName} pilots {hull.name}: stands at {Body.transform.localPosition.ToString("F2")} facing {forward.normalized.ToString("F2")} ({(Pawn != null ? "pawn height" : "seat height")}), hands {(NitroxPrefs.PilotHoldsWheel.Value ? "on the wheel" : "down")}");
+    }
+
+    /// <summary>
+    /// The hands of a pilot's copy: on the wheel (the hand plugs of the <see cref="PilotingChair" />, by the game's IK) or down at his sides, as the Options setting
+    /// <see cref="NitroxPrefs.PilotHoldsWheel" /> says. Called again when the setting changes.
+    /// </summary>
+    public void ApplyPilotHands()
+    {
+        if (!PilotingChair || !ArmsController)
+        {
+            return;
+        }
+
+        if (NitroxPrefs.PilotHoldsWheel.Value)
+        {
+            ArmsController.SetWorldIKTarget(PilotingChair.leftHandPlug, PilotingChair.rightHandPlug);
+        }
+        else
+        {
+            ArmsController.SetWorldIKTarget(null, null);
         }
     }
 

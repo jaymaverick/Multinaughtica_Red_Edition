@@ -412,7 +412,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
             return;
         }
         PlayerModelHandSettings settings = handSettings;
-        Player player = Player.main;
+        // The PDA and the held tool are those of the local player: only his own copy may follow them. A copy of another player follows its own vanilla hands, which the game's IK already puts on
+        // what that player holds (the wheel of a Cyclops, the handles of a vehicle): the local player's tool pulled the arms of every other copy to it, metres long
+        Player player = isLocal ? Player.main : null;
         PDA pda = player ? player.GetPDA() : null;
         bool pdaOpen = pda && pda.isInUse;
         Transform camera = null;

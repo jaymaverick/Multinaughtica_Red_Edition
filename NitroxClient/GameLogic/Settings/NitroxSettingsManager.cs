@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Nitrox.Model.Core;
 using NitroxClient.GameLogic.Bases;
 using NitroxClient.GameLogic.PlayerModels;
+using NitroxClient.MonoBehaviours;
 using NitroxClient.MonoBehaviours.Gui.MainMenu.ServersList;
 using UnityEngine.Events;
 
@@ -51,6 +53,18 @@ public class NitroxSettingsManager
         {
             NitroxPrefs.ShowOwnModel.Value = show;
             FirstPersonModel.Refresh();
+        }));
+        // how the others are drawn at the helm of a Cyclops: both hands on the wheel, or standing still with the hands down (applied at once to whoever pilots now)
+        AddSetting("Nitrox_Settings_PlayerModels", new Setting("Nitrox_Settings_PilotHoldsWheel", NitroxPrefs.PilotHoldsWheel, holds =>
+        {
+            NitroxPrefs.PilotHoldsWheel.Value = holds;
+            if (Multiplayer.Active)
+            {
+                foreach (RemotePlayer remote in NitroxServiceLocator.LocateService<PlayerManager>().GetAll())
+                {
+                    remote.ApplyPilotHands();
+                }
+            }
         }));
 
         AddSetting("Nitrox_BuildingSettings", new Setting("Nitrox_SafeBuilding", NitroxPrefs.SafeBuilding, safe => NitroxPrefs.SafeBuilding.Value = safe));

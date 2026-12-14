@@ -236,6 +236,10 @@ public class RemotePlayer : INitroxPlayer
         Body.SetActive(true);
 
         // When receiving movement packets, a player can not be controlling a vehicle (they can walk through subroots though).
+        if (Vehicle)
+        {
+            PrawnSeatWatch.LogTakenOutByMovement(this, Vehicle, "movement");
+        }
         SetVehicle(null);
         SetPilotingChair(null);
 
@@ -279,6 +283,10 @@ public class RemotePlayer : INitroxPlayer
             return;
         }
 
+        if (Vehicle)
+        {
+            PrawnSeatWatch.LogTakenOutByMovement(this, Vehicle, "Cyclops movement");
+        }
         SetVehicle(null);
 
         // A pawn walks, whatever the last animation event said (bug 6: a copy in the swimming pose has its legs about a meter above the floor), and its body is moved by the replicator
@@ -493,6 +501,11 @@ public class RemotePlayer : INitroxPlayer
             UWE.Utils.SetIsKinematicAndUpdateInterpolation(RigidBody, isKinematic, true);
 
             Vehicle = newVehicle;
+
+            if (newVehicle is Exosuit exosuit)
+            {
+                PrawnSeatWatch.WatchRemote(exosuit, this);
+            }
 
             AnimationController["in_seamoth"] = newVehicle is SeaMoth;
             AnimationController["in_exosuit"] = AnimationController["using_mechsuit"] = newVehicle is Exosuit;

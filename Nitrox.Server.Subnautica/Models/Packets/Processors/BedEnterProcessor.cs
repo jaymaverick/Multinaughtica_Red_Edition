@@ -9,6 +9,6 @@ internal sealed class BedEnterProcessor(SleepManager sleepManager) : IAuthPacket
 
     public async Task Process(AuthProcessorContext context, BedEnter packet)
     {
-        await sleepManager.PlayerEnteredBed(context.Sender);
+        await sleepManager.PlayerEnteredBed(context.Sender, packet);
     }
 }

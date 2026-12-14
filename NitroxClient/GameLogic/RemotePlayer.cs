@@ -76,7 +76,7 @@ public class RemotePlayer : INitroxPlayer
     /// <summary>The entity of the bed this player lies in (<see cref="EnterBed" />), or null.</summary>
     public Transform BedRoot { get; private set; }
 
-    /// <summary>True from the moment the player sits down on a bench or chair until he has stood up again (<see cref="SetSeated" />).</summary>
+    /// <summary>True from the moment the player sits down on a bench or chair until he starts to stand up (<see cref="SetSeated" />).</summary>
     public bool IsSeated { get; private set; }
 
     /// <summary>The equipment the player wears, as his last metadata said: shown again when he gets up (in bed it is hidden).</summary>

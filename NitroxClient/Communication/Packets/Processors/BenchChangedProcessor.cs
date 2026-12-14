@@ -18,8 +18,9 @@ internal sealed class BenchChangedProcessor(PlayerManager remotePlayerManager) :
             return Task.CompletedTask;
         }
 
-        // Gear is hidden from sitting down until the player is fully up again, even if the bench itself can't be found here
-        remotePlayer.SetSeated(benchChanged.ChangeState != BenchChanged.BenchChangeState.UNSET);
+        // Gear is hidden while the player sits, and shown again (what he wears now) as soon as he starts to stand up, even if the bench itself can't be found here.
+        // Not waiting for UNSET: the sitter sends it from a coroutine on the bench after the stand-up animation, which never runs if the bench is gone by then
+        remotePlayer.SetSeated(benchChanged.ChangeState == BenchChanged.BenchChangeState.SITTING_DOWN);
 
         if (!NitroxEntity.TryGetObjectFrom(benchChanged.BenchId, out GameObject bench))
         {

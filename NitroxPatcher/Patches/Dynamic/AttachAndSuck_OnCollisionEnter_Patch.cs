@@ -1,6 +1,7 @@
 using System.Reflection;
 using Nitrox.Model.DataStructures;
 using NitroxClient.GameLogic;
+using NitroxClient.GameLogic.VehicleUpgrades;
 using UnityEngine;
 
 namespace NitroxPatcher.Patches.Dynamic;
@@ -9,14 +10,17 @@ namespace NitroxPatcher.Patches.Dynamic;
 /// K18, Bleeder: the contact that starts a Bleeder's attack is a physics callback that runs on the copy of the Bleeder of every client. Vanilla decides whether the contact is
 /// valid (target free, 4 s since the last attack, player not in a sub or a walkable interior, attackable); when it accepted a new target, the local player asks for the exclusive
 /// simulation lock of the Bleeder so that the attack, which only runs on the client that simulates the creature, runs here (<see cref="BleederClaims" />).
+/// A player on a Seamoth's rider bar is a child of the Seamoth and counts as inside it: vanilla's contact check does not know the rider bar and took a Bleeder that bumped into the hull
+/// as a contact with the rider, and the attached Bleeder's attack then wore the Seamoth down until it exploded. No contact is accepted while the local player rides.
 /// </summary>
 public sealed partial class AttachAndSuck_OnCollisionEnter_Patch : NitroxPatch, IDynamicPatch
 {
     private static readonly MethodInfo TARGET_METHOD = Reflect.Method((AttachAndSuck t) => t.OnCollisionEnter(default));
 
-    public static void Prefix(AttachAndSuck __instance, out BleederAttachTarget __state)
+    public static bool Prefix(AttachAndSuck __instance, out BleederAttachTarget __state)
     {
         __state = __instance.currentTarget;
+        return !RiderBars.IsLocalRiding;
     }
 
     public static void Postfix(AttachAndSuck __instance, BleederAttachTarget __state)

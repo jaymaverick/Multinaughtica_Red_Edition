@@ -764,6 +764,13 @@ public class RemotePlayer : INitroxPlayer
         BedRoot = bedRoot;
         Body.SetActive(true);
         Attach(bedRoot);
+        // Attach lit the body with the sky of the bed itself, which has none of its own (the body was drawn nearly black in a Cyclops, dim in a base): it takes the lighting of the
+        // base or Cyclops the bed stands in, as a walking body in it does
+        SubRoot bedSubRoot = bedRoot.GetComponentInParent<SubRoot>();
+        if (bedSubRoot)
+        {
+            SkyEnvironmentChanged.Broadcast(Body, bedSubRoot);
+        }
         Body.transform.localPosition = localPosition;
         Body.transform.localRotation = localRotation;
         if (RigidBody && !RigidBody.isKinematic)

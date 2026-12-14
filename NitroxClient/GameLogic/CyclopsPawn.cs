@@ -48,7 +48,8 @@ public class CyclopsPawn
         else if (player is RemotePlayer remotePlayer)
         {
             RealObject = remotePlayer.Body;
-            MaintainPredicate = () => !remotePlayer.PilotingChair;
+            // A sleeper's body is a child of his bed (RemotePlayer.EnterBed): the pawn's place in the Cyclops, written as the body's local position, would throw it out of the bed
+            MaintainPredicate = () => !remotePlayer.PilotingChair && !remotePlayer.BedRoot;
         }
 
         Initialize($"{player.PlayerName}-Pawn", RealObject.transform.localPosition);

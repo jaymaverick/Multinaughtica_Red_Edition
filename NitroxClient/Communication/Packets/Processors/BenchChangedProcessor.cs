@@ -17,6 +17,10 @@ internal sealed class BenchChangedProcessor(PlayerManager remotePlayerManager) :
             Log.Error($"Couldn't find {nameof(RemotePlayer)} for {benchChanged.SessionId}");
             return Task.CompletedTask;
         }
+
+        // Gear is hidden from sitting down until the player is fully up again, even if the bench itself can't be found here
+        remotePlayer.SetSeated(benchChanged.ChangeState != BenchChanged.BenchChangeState.UNSET);
+
         if (!NitroxEntity.TryGetObjectFrom(benchChanged.BenchId, out GameObject bench))
         {
             Log.Error($"Couldn't find GameObject for {benchChanged.BenchId}");

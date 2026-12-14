@@ -76,6 +76,9 @@ public class RemotePlayer : INitroxPlayer
     /// <summary>The entity of the bed this player lies in (<see cref="EnterBed" />), or null.</summary>
     public Transform BedRoot { get; private set; }
 
+    /// <summary>True from the moment the player sits down on a bench or chair until he has stood up again (<see cref="SetSeated" />).</summary>
+    public bool IsSeated { get; private set; }
+
     /// <summary>The equipment the player wears, as his last metadata said: shown again when he gets up (in bed it is hidden).</summary>
     private List<TechType> wornEquipment = [];
 
@@ -604,8 +607,20 @@ public class RemotePlayer : INitroxPlayer
     public void UpdateEquipmentVisibility(List<TechType> equippedItems)
     {
         wornEquipment = equippedItems;
-        // A sleeper is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
-        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot ? new List<TechType>() : equippedItems);
+        // A sleeper, and a player sitting on a bench or chair, is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
+        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot || IsSeated ? new List<TechType>() : equippedItems);
+    }
+
+    /// <summary>Marks the player as sitting on a bench or chair (or not anymore): his diving gear is hidden while he sits, as in a bed.</summary>
+    public void SetSeated(bool seated)
+    {
+        if (IsSeated == seated)
+        {
+            return;
+        }
+
+        IsSeated = seated;
+        UpdateEquipmentVisibility(wornEquipment);
     }
 
     /// <summary>

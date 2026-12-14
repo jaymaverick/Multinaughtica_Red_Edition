@@ -1,7 +1,5 @@
 ﻿using System.Reflection;
-using NitroxClient.Communication.Abstract;
 using NitroxClient.GameLogic;
-using Nitrox.Model.Subnautica.Packets;
 
 namespace NitroxPatcher.Patches.Dynamic;
 
@@ -26,7 +24,7 @@ public sealed partial class Bed_EnterInUseMode_Patch : NitroxPatch, IDynamicPatc
         MainCameraControl.main.viewModel.localRotation = UnityEngine.Quaternion.identity;
         __instance.inUseMode = Bed.InUseMode.Sleeping;
 
-        Resolve<IPacketSender>().Send(new BedEnter());
+        // Sends BedEnter: the server counts the sleeper, the others see the body lying in the bed
         Resolve<SleepManager>().EnterBed(__instance);
 
         return false;

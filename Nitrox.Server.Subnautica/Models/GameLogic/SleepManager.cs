@@ -6,8 +6,10 @@ using Nitrox.Server.Subnautica.Services;
 
 namespace Nitrox.Server.Subnautica.Models.GameLogic;
 
-internal sealed class SleepManager(IPacketSender packetSender, PlayerManager playerManager, TimeService timeService) : ISessionCleaner
+internal sealed class SleepManager(IPacketSender packetSender, PlayerManager playerManager, TimeService timeService, ILogger<SleepManager> logger) : ISessionCleaner
 {
+    private const string LOG_TAG = "[Beds]";
+
     /// <summary>Duration of the sleep animation/screen fade in seconds.</summary>
     private const float SLEEP_DURATION = 5f;
     /// <summary>Time to skip when sleeping. From Bed.kSleepEndTime - Bed.kSleepStartTime (1188 - 792 = 396).</summary>
@@ -18,12 +20,24 @@ internal sealed class SleepManager(IPacketSender packetSender, PlayerManager pla
     private readonly ThreadSafeSet<SessionId> sessionIdsInBed = [];
     private bool isSleepInProgress;
     private readonly PlayerManager playerManager = playerManager;
+    private readonly ILogger<SleepManager> logger = logger;
 
-    public async Task PlayerEnteredBed(Player player)
+    public async Task PlayerEnteredBed(Player player, BedEnter packet)
     {
         if (!sessionIdsInBed.Add(player.SessionId))
         {
             return;
+        }
+
+        // The others draw him lying in the bed (only a bed with an id can be found on their side)
+        if (packet.BedId.HasValue)
+        {
+            logger.ZLogInformation($"{LOG_TAG} {player.Name} lies down in bed {packet.BedId.Value} on the {packet.Side} side, at {packet.LocalPosition} in the bed, {packet.AnimatorBools.Count} animator bools on ({string.Join(", ", packet.AnimatorBools)}), {packet.AnimatorStates.Count} animator layers");
+            await packetSender.SendPacketToOthersAsync(PlayerBedChanged.LayDown(player.SessionId, packet), player.SessionId);
+        }
+        else
+        {
+            logger.ZLogInformation($"{LOG_TAG} {player.Name} lies down in a bed without an id: counted as a sleeper, the others do not see him in it");
         }
 
         await BroadcastStatus();
@@ -40,6 +54,8 @@ internal sealed class SleepManager(IPacketSender packetSender, PlayerManager pla
             return;
         }
 
+        logger.ZLogInformation($"{LOG_TAG} {player.Name} got up");
+        await packetSender.SendPacketToOthersAsync(PlayerBedChanged.GotUp(player.SessionId), player.SessionId);
         await BroadcastStatus();
     }
 
@@ -60,6 +76,7 @@ internal sealed class SleepManager(IPacketSender packetSender, PlayerManager pla
         isSleepInProgress = true;
         sessionIdsInBed.Clear();
 
+        logger.ZLogInformation($"{LOG_TAG} every player is in bed: the night is skipped");
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(SLEEP_DURATION));
@@ -73,7 +90,12 @@ internal sealed class SleepManager(IPacketSender packetSender, PlayerManager pla
 
     public async Task OnEventAsync(ISessionCleaner.Args args)
     {
-        sessionIdsInBed.Remove(args.Session.Id);
+        if (sessionIdsInBed.Remove(args.Session.Id))
+        {
+            // His bed is free again for the others (his body is gone from their games anyway)
+            logger.ZLogInformation($"{LOG_TAG} a player left the game while lying in bed, the others are told his place is free");
+            await packetSender.SendPacketToOthersAsync(PlayerBedChanged.GotUp(args.Session.Id), args.Session.Id);
+        }
         // If sleep is already in progress, let it complete - don't cancel just because someone disconnected
         if (isSleepInProgress)
         {

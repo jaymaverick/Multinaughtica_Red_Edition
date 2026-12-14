@@ -10,6 +10,8 @@
     "Nitrox_AddServer_PortDescription": "Port:",
     "Nitrox_AddServer_PortPlaceholder": "Enter the numeric port of the server",
     "Nitrox_BedGetUp": "Get up",
+    "Nitrox_BedSideTaken": "Another player lies on this side of the bed. Get in from the other side.",
+    "Nitrox_BedTaken": "Another player lies in this bed.",
     "Nitrox_BuildingDesyncDetected": "Server detected a desync with the local client's buildings (go to Nitrox settings to request a resync)",
     "Nitrox_BuildingSettings": "Base building",
     "Nitrox_Cancel": "Cancel",

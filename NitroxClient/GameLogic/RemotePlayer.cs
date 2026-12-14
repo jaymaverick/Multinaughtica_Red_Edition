@@ -73,6 +73,15 @@ public class RemotePlayer : INitroxPlayer
 
     public CyclopsPawn Pawn { get; set; }
 
+    /// <summary>The entity of the bed this player lies in (<see cref="EnterBed" />), or null.</summary>
+    public Transform BedRoot { get; private set; }
+
+    /// <summary>The equipment the player wears, as his last metadata said: shown again when he gets up (in bed it is hidden).</summary>
+    private List<TechType> wornEquipment = [];
+
+    /// <summary>The bools of the animator before the bed pose was put on it, given back when he gets up.</summary>
+    private Dictionary<int, bool> boolsBeforeBed = [];
+
     /// <summary>
     /// Whether the copy is drawn in the swimming or in the walking pose (bug 6): the last state the player reported, kept whether the body exists or not, and the pawn of a Cyclops.
     /// </summary>
@@ -188,6 +197,12 @@ public class RemotePlayer : INitroxPlayer
 
         // A rider holds on to the bar of a Seamoth: his body is a child of the bar and moves with it, a world position of his (one that was on its way when he climbed on) would pull it off
         if (RiderBar)
+        {
+            return;
+        }
+
+        // A sleeper lies where his bed packet put him (a child of the bed): the position his game sends while he lies there is not the one of the lying body
+        if (BedRoot)
         {
             return;
         }
@@ -464,6 +479,7 @@ public class RemotePlayer : INitroxPlayer
     /// </summary>
     public void ResetStates()
     {
+        LeaveBed();
         SetBarRider(null);
         SetPilotingChair(null);
         SetVehicle(null);
@@ -587,7 +603,79 @@ public class RemotePlayer : INitroxPlayer
 
     public void UpdateEquipmentVisibility(List<TechType> equippedItems)
     {
-        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, equippedItems);
+        wornEquipment = equippedItems;
+        // A sleeper is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
+        PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot ? new List<TechType>() : equippedItems);
+    }
+
+    /// <summary>
+    ///     Lays the body in a bed: a child of the bed's entity at the place and rotation the player's own body has in it, with his animator's held pose (<see cref="AnimatorPose" />) and
+    ///     without his diving gear. It stays there until <see cref="LeaveBed" />; movement packets do not move it meanwhile.
+    /// </summary>
+    /// <returns>The number of animator layers that were put in the sleeper's state (0: the body lies there in the pose it had).</returns>
+    public int EnterBed(Transform bedRoot, Vector3 localPosition, Quaternion localRotation, IReadOnlyList<string> animatorBools, IReadOnlyList<int> animatorStates, IReadOnlyList<float> animatorTimes)
+    {
+        if (!Body || !bedRoot)
+        {
+            return 0;
+        }
+
+        if (BedRoot)
+        {
+            LeaveBed();
+        }
+
+        Animator animator = PlayerModel.GetComponent<Animator>();
+        boolsBeforeBed = AnimatorPose.SaveBools(animator);
+
+        BedRoot = bedRoot;
+        Body.SetActive(true);
+        Attach(bedRoot);
+        Body.transform.localPosition = localPosition;
+        Body.transform.localRotation = localRotation;
+        if (RigidBody && !RigidBody.isKinematic)
+        {
+            UWE.Utils.SetIsKinematicAndUpdateInterpolation(RigidBody, true, true);
+        }
+
+        HaltMotion();
+        AnimationController.UpdatePlayerAnimations = false;
+        int applied = AnimatorPose.Apply(animator, animatorBools, animatorStates, animatorTimes);
+        UpdateEquipmentVisibility(wornEquipment);
+        return applied;
+    }
+
+    /// <summary>Gets the body up from its bed: the animator gets its pose before the bed back, the gear is shown again, and the next movement packet places the body.</summary>
+    public void LeaveBed()
+    {
+        if (!BedRoot)
+        {
+            // Never in a bed, or the bed is gone (its destruction took the body with it, nothing left to put back)
+            BedRoot = null;
+            return;
+        }
+
+        BedRoot = null;
+        if (Body)
+        {
+            // Back in the Cyclops he lies in, or in the world
+            if (SubRoot)
+            {
+                Attach(SubRoot.transform, true);
+            }
+            else
+            {
+                Detach();
+            }
+
+            AnimationController.Reset();
+            AnimatorPose.RestoreBools(PlayerModel.GetComponent<Animator>(), boolsBeforeBed);
+            AnimationController.UpdatePlayerAnimations = true;
+            ApplyPose();
+        }
+
+        boolsBeforeBed = [];
+        UpdateEquipmentVisibility(wornEquipment);
     }
 
     /// <summary>

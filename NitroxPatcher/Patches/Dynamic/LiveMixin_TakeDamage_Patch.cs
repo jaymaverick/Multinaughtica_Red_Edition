@@ -24,6 +24,15 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         {
             return false;
         }
+        if (__instance == DealDamageOnImpact_OnCollisionEnter_Patch.ShieldedVehicle && __instance)
+        {
+            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: impact with a small fish");
+            return false;
+        }
+        if (originalDamage > 0f && __instance.GetComponent<Vehicle>())
+        {
+            LogVehicleHit(__instance, originalDamage, type, dealer, "applied or relayed as usual");
+        }
 
         // Only the simulating player changes a creature's health (see CreatureHealthManager)
         if (CreatureHealthManager.IsHealthSynced(__instance, out NitroxId creatureId))
@@ -140,6 +149,21 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
     }
 
     private static float lastSmallCreatureHitLogTime = float.NegativeInfinity;
+    private static float lastVehicleHitLogTime = float.NegativeInfinity;
+
+    /// <summary>
+    /// At most once a second: a hit on a vehicle, with its type, its dealer and what was done with it (to tell where a vehicle's damage comes from when it should not take any).
+    /// </summary>
+    private static void LogVehicleHit(LiveMixin vehicleLiveMixin, float damage, DamageType type, GameObject dealer, string outcome)
+    {
+        if (Time.time - lastVehicleHitLogTime < 1f)
+        {
+            return;
+        }
+        lastVehicleHitLogTime = Time.time;
+        string held = vehicleLiveMixin.TryGetNitroxId(out NitroxId vehicleId) && Resolve<SimulationOwnership>().HasAnyLockType(vehicleId) ? "held here" : "held elsewhere";
+        Log.Info($"[VehicleDamage] {vehicleLiveMixin.name} ({held}) hit for {damage:F1} {type} by {(dealer ? dealer.name : "no dealer")}, health {vehicleLiveMixin.health:F1}: {outcome}");
+    }
 
     /// <summary>
     /// A hit on a vehicle (Seamoth, Prawn Suit) from a Biter, Bleeder or Blighter (<see cref="SmallCreatureVehicleRules" />): dropped on every client, before it can change the health

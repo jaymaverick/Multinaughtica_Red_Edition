@@ -19,6 +19,12 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         // Persist the previous health value
         __state = __instance.health;
 
+        // Small fish never hurt a vehicle in single player; in co-op they do when they go for a player on the rider bar (SmallCreatureVehicleRules)
+        if (IsSmallCreatureHitOnVehicle(__instance, dealer))
+        {
+            return false;
+        }
+
         // Only the simulating player changes a creature's health (see CreatureHealthManager)
         if (CreatureHealthManager.IsHealthSynced(__instance, out NitroxId creatureId))
         {
@@ -129,6 +135,39 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         {
             Log.Info($"[CreatureAttackedPlayer] relaying bite of creature {creatureId} ({creature.name}) on {remotePlayerIdentifier.RemotePlayer.PlayerName}: damage {damage}");
             Resolve<IPacketSender>().Send(new CreatureAttackedPlayer(remotePlayerIdentifier.RemotePlayer.SessionId, creatureId, damage, type, position.ToDto()));
+        }
+        return true;
+    }
+
+    private static float lastSmallCreatureHitLogTime = float.NegativeInfinity;
+
+    /// <summary>
+    /// A hit on a vehicle (Seamoth, Prawn Suit) from a Biter, Bleeder or Blighter (<see cref="SmallCreatureVehicleRules" />): dropped on every client, before it can change the health
+    /// or be relayed to the vehicle's simulating player. Logged at most once every 5 seconds.
+    /// </summary>
+    private static bool IsSmallCreatureHitOnVehicle(LiveMixin liveMixin, GameObject dealer)
+    {
+        if (!dealer || !liveMixin.GetComponent<Vehicle>())
+        {
+            return false;
+        }
+
+        Creature creature = dealer.GetComponentInParent<Creature>();
+        if (!creature)
+        {
+            return false;
+        }
+
+        TechType tech = CraftData.GetTechType(creature.gameObject);
+        if (!SmallCreatureVehicleRules.CannotHurtVehicles(tech))
+        {
+            return false;
+        }
+
+        if (Time.time - lastSmallCreatureHitLogTime >= 5f)
+        {
+            lastSmallCreatureHitLogTime = Time.time;
+            Log.Info($"[CreatureAttackedVehicle] ignored a hit of a {tech} on {liveMixin.name}: small fish do not hurt vehicles");
         }
         return true;
     }

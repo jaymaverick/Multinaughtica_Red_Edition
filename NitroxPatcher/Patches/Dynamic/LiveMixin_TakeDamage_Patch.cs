@@ -31,7 +31,7 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
         }
         if (IsBleederBiteOnVehicle(__instance, originalDamage, dealer))
         {
-            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: a Bleeder hangs on the local player");
+            LogVehicleHit(__instance, originalDamage, type, dealer, "ignored: a Bleeder hangs on the local player or on someone in the vehicle");
             return false;
         }
         if (originalDamage > 0f && __instance.GetComponent<Vehicle>())
@@ -157,13 +157,28 @@ public sealed partial class LiveMixin_TakeDamage_Patch : NitroxPatch, IDynamicPa
     private static float lastVehicleHitLogTime = float.NegativeInfinity;
 
     /// <summary>
-    /// The bite of a Bleeder that hangs on the player has no dealer. When that player sits in a vehicle (a Bleeder took hold of them through the hull, which only co-op allows), the bites went to
-    /// the vehicle, 5 every second, until it exploded. Dealer-less damage to a vehicle is dropped while a Bleeder hangs on the local player, unless another creature's attack names itself
-    /// (<see cref="GetVehicleDamageDealer" />).
+    /// The bite of a Bleeder has no dealer. When the player it hangs on is inside a vehicle's hierarchy (a pilot, or a rider's body on the rider bar), the bites went to the vehicle, 5 every
+    /// second, until it exploded. Dealer-less damage to a vehicle is dropped while a Bleeder hangs on the local player or on anyone in the vehicle, unless another creature's attack names
+    /// itself (<see cref="GetVehicleDamageDealer" />).
     /// </summary>
     private static bool IsBleederBiteOnVehicle(LiveMixin liveMixin, float damage, GameObject dealer)
     {
-        return damage > 0f && !GetVehicleDamageDealer(dealer) && liveMixin.GetComponent<Vehicle>() && BleederClaims.IsLocalPlayerHeld();
+        if (!(damage > 0f) || GetVehicleDamageDealer(dealer) || !liveMixin.GetComponent<Vehicle>())
+        {
+            return false;
+        }
+        if (BleederClaims.IsLocalPlayerHeld())
+        {
+            return true;
+        }
+        foreach (BleederAttachTarget target in liveMixin.GetComponentsInChildren<BleederAttachTarget>(true))
+        {
+            if (target.occupied)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

@@ -21,6 +21,8 @@ namespace NitroxClient.GameLogic.Settings
         public static readonly NitroxPref<int> PlayerModelIndex = new("Nitrox.playerModelIndex");
         /// <summary>Whether the player sees his own custom model in first person (docs/coop/PLAYER_MODELS.md, "Your own model"): on unless he switches it off in the Options menu.</summary>
         public static readonly NitroxPref<bool> ShowOwnModel = new("Nitrox.showOwnModel", true);
+        /// <summary>Whether the copy of another player who pilots a Cyclops holds the wheel with both hands (on) or stands at the helm with his hands down (off).</summary>
+        public static readonly NitroxPref<bool> PilotHoldsWheel = new("Nitrox.pilotHoldsWheel", true);
         public static readonly NitroxPref<bool> SafeBuilding = new("Nitrox.safeBuilding", true);
         public static readonly NitroxPref<bool> SafeBuildingLog = new("Nitrox.safeBuildingLog", true);
         /// <summary>

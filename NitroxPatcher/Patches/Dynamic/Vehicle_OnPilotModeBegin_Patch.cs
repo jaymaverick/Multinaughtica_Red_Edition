@@ -1,6 +1,7 @@
 using System.Reflection;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.VehicleUpgrades;
+using NitroxClient.MonoBehaviours.Vehicles;
 
 namespace NitroxPatcher.Patches.Dynamic;
 
@@ -21,6 +22,12 @@ public sealed partial class Vehicle_OnPilotModeBegin_Patch : NitroxPatch, IDynam
         if (Player.main && Player.main.GetVehicle() == __instance)
         {
             BleederClaims.DetachAllFrom(Player.main);
+        }
+
+        // Only the local pilot's own getting in calls this (the copies of other players are put in by RemotePlayer.SetVehicle): [Prawn] log of where the pilot and the view are
+        if (__instance is Exosuit exosuit)
+        {
+            PrawnSeatWatch.WatchLocal(exosuit);
         }
     }
 }

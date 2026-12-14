@@ -37,6 +37,12 @@ public sealed partial class Player_SetCurrentSub_Patch : NitroxPatch, IDynamicPa
         if (outcome == SetCurrentSubOutcome.Changed)
         {
             localPlayer.BroadcastSubrootChange(currentSubId);
+            // Safety net for the gear the others see on this player: it is sent only when an item is equipped or taken off, so a copy that missed it (or drew it wrong) keeps it
+            // until the next change. Every entry into or exit from a base or Cyclops sends the worn gear again.
+            if (__instance.TryGetIdOrWarn(out NitroxId playerId))
+            {
+                Resolve<Entities>().EntityMetadataChanged(__instance, playerId);
+            }
             return;
         }
 

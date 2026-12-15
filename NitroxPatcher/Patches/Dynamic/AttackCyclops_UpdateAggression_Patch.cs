@@ -57,6 +57,11 @@ public sealed partial class AttackCyclops_UpdateAggression_Patch : NitroxPatch, 
 
     public static void Postfix(AttackCyclops __instance)
     {
+        if (__instance.TryGetNitroxId(out NitroxId simulatedId) && Resolve<SimulationOwnership>().HasAnyLockType(simulatedId))
+        {
+            ThreatIndicatorLog.OnLocalTarget(__instance);
+        }
+
         if (__instance.currentTarget && __instance.currentTarget.TryGetNitroxId(out NitroxId targetId) &&
             __instance.TryGetNitroxId(out NitroxId creatureId) && Resolve<SimulationOwnership>().HasAnyLockType(creatureId))
         {

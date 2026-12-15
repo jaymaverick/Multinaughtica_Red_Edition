@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.PlayerLogic;
+using NitroxClient.MonoBehaviours.Cyclops;
 using NitroxPatcher.Helper;
 using NitroxPatcher.Patches.Persistent;
 using UnityEngine;
@@ -30,6 +31,8 @@ public sealed partial class CyclopsSonarDisplay_NewEntityOnSonar_Patch : NitroxP
 
     public static void SetupPing(CyclopsHUDSonarPing ping, CyclopsSonarCreatureDetector.EntityData entityData)
     {
+        ThreatIndicatorLog.OnShown(ping, entityData);
+
         if (entityData.entityType != CyclopsSonarCreatureDetector_CheckForCreaturesInRange_Patch.PLAYER_TYPE)
         {
             return;

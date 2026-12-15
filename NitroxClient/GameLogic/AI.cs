@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using NitroxClient.Communication.Abstract;
 using NitroxClient.MonoBehaviours;
+using NitroxClient.MonoBehaviours.Cyclops;
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.Packets;
 using UnityEngine;
@@ -143,6 +144,7 @@ public sealed class AI
         // Force currentTarget to null to ensure SetCurrentTarget detects a change
         attackCyclops.currentTarget = null;
         attackCyclops.SetCurrentTarget(targetObject, targetObject.GetComponent<CyclopsDecoy>());
+        ThreatIndicatorLog.OnRemoteTarget(attackCyclops);
     }
 
     public static void RangedAttackLastTargetUpdate(NitroxId creatureId, NitroxId targetId, int attackTypeIndex, ActionState state)

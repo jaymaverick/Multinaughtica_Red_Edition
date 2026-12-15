@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.PlayerLogic;
+using NitroxClient.MonoBehaviours.Cyclops;
 using NitroxPatcher.Helper;
 using NitroxPatcher.Patches.Persistent;
 using UnityEngine;
@@ -58,5 +59,8 @@ public sealed partial class CyclopsSonarDisplay_NewEntityOnSonar_Patch : NitroxP
 
         // We remove the pulse to be able to differentiate those signals from the creatures and decoy ones
         GameObject.Destroy(sonarPing.transform.Find("Ping/PingPulse").gameObject);
+
+        // The game draws the dot at the sonar's scale, which leaves a player inside the hull off the small Cyclops model: move it into the model
+        PlayerSonarDotAligner.Attach(sonarPing, entityData.gameObject);
     }
 }

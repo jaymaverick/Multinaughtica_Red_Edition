@@ -1,6 +1,5 @@
 using System.Reflection;
 using NitroxClient.GameLogic;
-using NitroxClient.MonoBehaviours.Cyclops;
 
 namespace NitroxPatcher.Patches.Persistent;
 
@@ -13,6 +12,5 @@ public sealed partial class CyclopsSonarCreatureDetector_CheckForCreaturesInRang
     public static void Postfix(CyclopsSonarCreatureDetector __instance)
     {
         __instance.ChekItemsOnHashSet(Resolve<PlayerManager>().GetAllPlayerObjects(), PLAYER_TYPE);
-        ThreatIndicatorLog.OnDetectorCheck(__instance);
     }
 }

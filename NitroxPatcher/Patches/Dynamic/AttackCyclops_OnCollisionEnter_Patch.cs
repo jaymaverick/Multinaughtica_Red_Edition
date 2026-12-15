@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using NitroxClient.GameLogic;
-using NitroxClient.MonoBehaviours.Cyclops;
 using Nitrox.Model.DataStructures;
 using UnityEngine;
 
@@ -41,15 +40,6 @@ public sealed partial class AttackCyclops_OnCollisionEnter_Patch : NitroxPatch, 
                                                 new CodeInstruction(OpCodes.Ldarg_1),
                                                 new CodeInstruction(OpCodes.Call, Reflect.Method(() => ShouldCollisionAnnoyCreature(default)))
                                             ]).InstructionEnumeration();
-    }
-
-    /// <summary>Logs a ram into a Cyclops with players aboard for the threat indicator (<see cref="ThreatIndicatorLog" />), on the client that simulates the creature.</summary>
-    public static void Postfix(AttackCyclops __instance, Collision __0, bool __runOriginal)
-    {
-        if (__runOriginal && __0 != null && __0.gameObject && ShouldCollisionAnnoyCreature(__0))
-        {
-            ThreatIndicatorLog.OnRam(__instance, __0.gameObject);
-        }
     }
 
     public static bool ShouldCollisionAnnoyCreature(Collision collision)

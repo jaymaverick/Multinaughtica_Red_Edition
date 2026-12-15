@@ -195,31 +195,6 @@ public static class NavigatorContacts
         }
     }
 
-    /// <summary>
-    /// The living leviathans and other dangers (not the minor ones) that this client has loaded within <paramref name="range" /> metres of <paramref name="here" />. Used by the log of the Cyclops threat
-    /// indicator (<c>ThreatIndicatorLog</c>), which compares them with what the indicator shows.
-    /// </summary>
-    public static void CollectDangers(Vector3 here, float range, List<Creature> into)
-    {
-        into.Clear();
-        SeedOnce();
-        foreach (CreatureEntry entry in creatures.Values)
-        {
-            if (!entry.Creature || entry.Danger < CreatureDanger.Dangerous || !entry.Creature.isActiveAndEnabled)
-            {
-                continue;
-            }
-            if (entry.Creature.liveMixin && !entry.Creature.liveMixin.IsAlive())
-            {
-                continue;
-            }
-            if (Vector3.Distance(here, entry.Creature.transform.position) <= range)
-            {
-                into.Add(entry.Creature);
-            }
-        }
-    }
-
     private static void CollectCreatures(Vector3 here, float range, bool includeMinor, List<Contact> into)
     {
         stale.Clear();

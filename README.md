@@ -92,7 +92,7 @@ All the numbers can be changed in `server.cfg`. The details are in `docs/coop/VE
 ## Install
 
 1. Download the `MultiNaughtica_1.9.0.17_MRE_win_x64.zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
-2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it). On Steam you can find it by right-clicking Subnautica in your library, then **Manage**, then **Browse local files**.
+2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it).
 3. Double-click **`Nitrox.Launcher.exe`** in the game folder. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. Press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, add or pick your host's server and join.
 
@@ -127,6 +127,6 @@ You need the .NET 10 SDK and Windows. `dotnet build Nitrox.slnx -c Release` buil
 
 ## Credits and licence
 
-Multinaughtica Red Edition is a fork of **[MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica)**, which is built on **[Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, the open source Subnautica multiplayer mod. It owes everything underneath to the Nitrox team and all of its contributors, and to the MultiNaughtica author. Please support them. The changes in this fork are described in `NOTICE.md`.
+Multinaughtica Red Edition is a fork of the brilliant work done by Alexander1170 here **[MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica)**, which is built on **[Nitrox](https://github.com/SubnauticaNitrox/Nitrox)**, the open source Subnautica multiplayer mod. It owes everything underneath to the Nitrox team and all of its contributors, and to the MultiNaughtica author. Please support them. The changes in this fork are described in `NOTICE.md`.
 
 It uses the same licence as Nitrox: the **GNU General Public License v3** (`LICENSE.txt`). The copyright notices of the original authors are kept as they are. Subnautica is a trademark of Unknown Worlds Entertainment; this project is not affiliated with them.

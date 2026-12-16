@@ -34,8 +34,8 @@ props="$REPO_ROOT/Directory.Build.props"
 version="$(grep -oP '(?<=<Version>)[^<]+' "$props" | head -1)"
 mre_version="$(grep -oP '(?<=<MreVersion>)[^<]+' "$props" | head -1)"
 [[ -n "$version" && -n "$mre_version" ]] || die "Version / MreVersion not found in Directory.Build.props"
-# the name players see, e.g. MultiNaughtica_1.9.0.3_MRE (MreVersion is the one number raised for every release)
-release_name="MultiNaughtica_${mre_version}_MRE"
+# the name players see, e.g. MRE_1.9.0.17 (MreVersion is the one number raised for every release)
+release_name="MRE_${mre_version}"
 
 # ---- clean tree (untracked files under docs/ do not count, like the .ps1)
 cd "$REPO_ROOT"

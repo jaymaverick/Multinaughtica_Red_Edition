@@ -1,6 +1,6 @@
 # Notice of modification
 
-**MultiNaughtica is a modified version of Nitrox.** It is not the original program, and it is not made or endorsed by the Nitrox team.
+**Multinaughtica Red Edition (MRE) is a modified version of Nitrox**, by way of MultiNaughtica (https://github.com/Alexander1170/MultiNaughtica), itself a modified version of Nitrox. It is not the original program, and it is not made or endorsed by the Nitrox team or the MultiNaughtica author.
 
 Nitrox is free software released under the GNU General Public License, version 3 (see `LICENSE.txt`). This modified version is released under the same licence. All the copyright notices and licence texts of the original are kept as they are, and the copyright of the original authors remains theirs. As the licence asks (section 5), this file states that the files were modified and when.
 

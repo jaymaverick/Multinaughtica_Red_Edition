@@ -1,6 +1,6 @@
 # Adding your own player model
 
-MultiNaughtica can show the other players as a custom 3D character instead of the normal diver. **No model is included**: you bring your own `.glb` file, put it in a folder, and pick it in the Options menu. This page tells you where to get a model, what the file has to be, where it goes, how to describe it in a small profile file, and how to check that it looks right in the game.
+Multinaughtica Red Edition can show the other players as a custom 3D character instead of the normal diver. **No model is included**: you bring your own `.glb` file, put it in a folder, and pick it in the Options menu. This page tells you where to get a model, what the file has to be, where it goes, how to describe it in a small profile file, and how to check that it looks right in the game.
 
 A model is optional in every way. With no model installed, the Options list shows only **Default** (the normal diver), there is no emote wheel, and nothing else changes.
 

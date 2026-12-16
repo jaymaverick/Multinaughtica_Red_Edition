@@ -32,8 +32,8 @@ $props = [xml](Get-Content -LiteralPath (Join-Path $RepoRoot 'Directory.Build.pr
 $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
 $mreVersion = ($props.Project.PropertyGroup | Where-Object { $_.MreVersion } | Select-Object -First 1).MreVersion
 if (-not $version -or -not $mreVersion) { throw 'Version / MreVersion not found in Directory.Build.props' }
-# the name players see, e.g. MultiNaughtica_1.9.0.3_MRE (MreVersion is the one number raised for every release)
-$releaseName = "MultiNaughtica_${mreVersion}_MRE"
+# the name players see, e.g. MRE_1.9.0.17 (MreVersion is the one number raised for every release)
+$releaseName = "MRE_${mreVersion}"
 
 Push-Location $RepoRoot
 try {

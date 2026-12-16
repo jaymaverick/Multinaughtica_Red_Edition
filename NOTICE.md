@@ -9,7 +9,7 @@ Nitrox is free software released under the GNU General Public License, version 3
 | Original program | Nitrox, https://github.com/SubnauticaNitrox/Nitrox |
 | Based on | commit `7815b4e413aa690041ebf92210447fe1c95a21f8` of the `master` branch of Nitrox ("Add server loading progress display in launcher (#2593)", 2026-09-28) |
 | Modified | between 2026-09-28 and 2026-11-02 |
-| This version | Multinaughtica Red Edition 1.9.0.3 MRE (`MreVersion` in `Directory.Build.props`), based on Nitrox 1.9.0 |
+| This version | Multinaughtica Red Edition 1.9.0.17 MRE (`MreVersion` in `Directory.Build.props`), based on Nitrox 1.9.0 |
 
 ## What was changed, in broad terms
 
@@ -19,7 +19,7 @@ Nitrox is free software released under the GNU General Public License, version 3
 - **Player models and emotes**: a reader for glTF (`.glb`) models, the way a model follows the player's body, the hands, first-person view, an emote wheel, the choice of a model and its announcement to the other players, and shared emotes between models. No model file is included.
 - **Synchronisation fixes** in many areas (bases, vehicles, creatures, the story, other players' movement, world generation and saving), and a repair of worlds that a server restart had damaged.
 - **Connection key**: client and server only talk to a server of the same build of the fork (`CoopProtocol`).
-- **Installer and packaging**: `Install.cmd` and its scripts, and `docs/coop/tools/package_release.ps1` which builds the release zip.
+- **Packaging**: `docs/coop/tools/package_release.ps1` and `package_release.sh`, which build the release zip.
 - **Tests and documentation** for the above, and a test harness that is compiled in Debug builds only.
 - **Documentation and notices**: this file, a new `README.md`, `CONTRIBUTING.md` and `SECURITY.md` replace the ones of Nitrox.
 

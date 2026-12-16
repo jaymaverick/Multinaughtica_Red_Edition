@@ -30,7 +30,7 @@ The game needs a humanoid that is already rigged with Mixamo's skeleton and save
 
 If a file with the same name is in both folders, the one in `%APPDATA%\Nitrox\models` wins, together with the profile beside it.
 
-Uninstalling or updating MultiNaughtica does not remove your models: both only touch the files that the installer put there.
+Uninstalling or updating the mod does not remove your models: they live in `%APPDATA%\Nitrox\models`, not in the game folder.
 
 The **id** of a model is its file name without `.glb`: 1 to 40 letters, digits, dots, dashes and underscores (`player-sample.glb` has the id `player-sample`). A file with any other name (blanks, other letters, too long) is skipped, and the game log says why.
 

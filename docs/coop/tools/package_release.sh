@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Linux port of package_release.ps1: builds the Windows (win-x64) Release of the co-op fork on Linux and zips it
-# with the installer, notices and VERSION.txt, plus a .sha256 next to the zip. Nothing is uploaded.
+# with the notices and VERSION.txt, plus a .sha256 next to the zip. Nothing is uploaded.
 #
 # Usage (from anywhere):
 #   docs/coop/tools/package_release.sh [--allow-dirty] [--out DIR] [--runtime RID]
@@ -79,19 +79,7 @@ dev="$(find "$staging" -type f -name '*.Development.json')"
 [[ -z "$dev" ]] || die "Debug leftovers in the build output: $dev"
 say "The folder is complete"
 
-# ---- installer, notices and guides
-cp "$REPO_ROOT/docs/coop/INSTALL.md" "$staging/INSTALL.md"
-if [[ "$RUNTIME" == win-* ]]; then
-    for name in Install.cmd install.ps1 Uninstall.cmd uninstall.ps1; do
-        src="$REPO_ROOT/docs/coop/installer/$name"
-        [[ -f "$src" ]] || die "docs/coop/installer/$name is missing"
-        cp "$src" "$staging/$name"
-    done
-    # .cmd files must keep Windows line endings, or cmd.exe misreads them
-    for name in Install.cmd Uninstall.cmd; do
-        grep -q $'\r$' "$staging/$name" || sed -i 's/$/\r/' "$staging/$name"
-    done
-fi
+# ---- notices and guides
 for name in LICENSE.txt NOTICE.md README.md; do
     [[ -f "$REPO_ROOT/$name" ]] || die "$name is missing in the repository"
     cp "$REPO_ROOT/$name" "$staging/$name"
@@ -107,8 +95,8 @@ printf '%s\r\n' \
     "Packed on $(date '+%Y-%m-%d %H:%M')" \
     "" \
     "Everybody who plays together has to use the same zip (the same line above): the game refuses a server of another build and says so." \
-    "Unzip it, then double-click Install.cmd (INSTALL.md says the rest)." > "$staging/VERSION.txt"
-say "Added the notices, guides, installer files and VERSION.txt"
+    "Copy all of its files into your Subnautica game folder and start Nitrox.Launcher.exe (README.md says the rest)." > "$staging/VERSION.txt"
+say "Added the notices, guides and VERSION.txt"
 
 # ---- zip: folder contents at the root
 mkdir -p "$OUT_DIR"

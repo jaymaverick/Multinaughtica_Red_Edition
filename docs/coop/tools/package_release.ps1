@@ -7,11 +7,11 @@
     The zip holds the output of `dotnet build Nitrox.Launcher/Nitrox.Launcher.csproj -c Release -r win-x64`: the launcher and the server (exe, dll, deps,
     runtimeconfig) at the root, Resources\, and lib\ with their dependencies and the game-side libraries in lib\net472 (the launcher copies
     lib\net472\NitroxPatcher.dll into the game). `dotnet publish` gives a flat layout without lib\net472 and must not be used (the build refuses it).
-    The build is framework-dependent: whoever runs it needs the .NET 10 runtime and the ASP.NET Core 10 runtime installed (INSTALL.md says how).
+    The build is framework-dependent: whoever runs it needs the .NET 10 runtime and the ASP.NET Core 10 runtime installed (README.md says where to get them).
     The repository's workflows publish no release zip, so there is no upstream zip to be identical to; this is the layout of the launcher's own output folder.
 
     Steps: refuse a dirty tree (unless -AllowDirty; untracked source files count, untracked docs do not), build, check that the folder is complete and
-    really is a Release build, add the notices, INSTALL.md, PLAYER_MODELS.md and VERSION.txt, zip with forward slashes in the entry names, write a .sha256 next to the zip.
+    really is a Release build, add the notices, PLAYER_MODELS.md and VERSION.txt, zip with forward slashes in the entry names, write a .sha256 next to the zip.
 
 .EXAMPLE
     .\package_release.ps1                 # build and zip into a folder "release" next to the repository
@@ -93,22 +93,7 @@ $development = @(Get-ChildItem -LiteralPath $staging -Recurse -File -Filter '*.D
 if ($development.Count -gt 0) { throw "Debug leftovers in the build output: $($development.FullName -join ', ')" }
 Say 'The folder is complete and the game-side libraries are Release builds'
 
-# ---- notes and the one-click installer inside the zip
-$install = Join-Path $RepoRoot 'docs\coop\INSTALL.md'
-if (-not (Test-Path -LiteralPath $install)) { throw "docs\coop\INSTALL.md is missing" }
-Copy-Item -LiteralPath $install -Destination (Join-Path $staging 'INSTALL.md')
-# Install.cmd / install.ps1 (the friend double-clicks Install.cmd), Uninstall.cmd / uninstall.ps1: at the root of the zip. They have to parse, or the friend's first click fails.
-$installerSource = Join-Path $RepoRoot 'docs\coop\installer'
-foreach ($name in 'Install.cmd', 'install.ps1', 'Uninstall.cmd', 'uninstall.ps1') {
-    $source = Join-Path $installerSource $name
-    if (-not (Test-Path -LiteralPath $source)) { throw "docs\coop\installer\$name is missing" }
-    if ($name -like '*.ps1') {
-        $parseErrors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile($source, [ref]$null, [ref]$parseErrors)
-        if ($parseErrors) { throw "$name does not parse: $($parseErrors[0].Message) (line $($parseErrors[0].Extent.StartLineNumber))" }
-    }
-    Copy-Item -LiteralPath $source -Destination (Join-Path $staging $name)
-}
+# ---- notes inside the zip
 # the notices that go with the program (GPL v3): the licence, the notice of the changes and the readme; and the guide for player models
 foreach ($name in 'LICENSE.txt', 'NOTICE.md', 'README.md') {
     $source = Join-Path $RepoRoot $name
@@ -119,14 +104,14 @@ Copy-Item -LiteralPath (Join-Path $RepoRoot 'docs\coop\PLAYER_MODELS.md') -Desti
 # no player model may ship: players add their own
 $models = @(Get-ChildItem -LiteralPath $staging -Recurse -File | Where-Object { $_.Extension -in '.glb', '.gltf' })
 if ($models.Count -gt 0) { throw "Player models in the build output: $($models.FullName -join ', ')" }
-Say 'Added the notices, INSTALL.md, PLAYER_MODELS.md and the installer files (Install.cmd, install.ps1, Uninstall.cmd, uninstall.ps1)'
+Say 'Added the notices and PLAYER_MODELS.md'
 $info = @(
     "Multinaughtica Red Edition $mreVersion MRE (a Nitrox $version fork for Subnautica)",
     "Built from $branch @ $commit$(if ($dirty.Count) { ' (with uncommitted changes)' })",
     "Packed on $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
     '',
     'Everybody who plays together has to use the same zip (the same line above): the game refuses a server of another build and says so.',
-    'Unzip it, then double-click Install.cmd (INSTALL.md says the rest).'
+    'Copy all of its files into your Subnautica game folder and start Nitrox.Launcher.exe (README.md says the rest).'
 )
 Set-Content -LiteralPath (Join-Path $staging 'VERSION.txt') -Value $info -Encoding UTF8
 

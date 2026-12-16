@@ -18,7 +18,7 @@ Everybody who plays together must use **the same release zip**: the game refuses
 **Fixes**
 - Fixed the synchronisation of Bleeders, the Seamoth rider bar and vehicle damage between players.
 - Fixed duplicate ids in Cyclops spawns.
-- Fixed Lifepod 4 being out of sync.
+- Fixed a bug where world objects (such as Lifepod 4) could stay invisible to one player when the game stopped loading their area while the server's data was on its way
 - Fixed the chair sitting bug.
 - Client clocks now sync with the server once per minute, so vehicles do not drift out of sync.
 - Improved syncing and many smaller bug fixes, including world packets held back while a player is still joining, and base water and cracks cleaned up when pieces are removed.

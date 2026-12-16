@@ -91,7 +91,7 @@ All the numbers can be changed in `server.cfg`. The details are in `docs/coop/VE
 
 ## Install
 
-1. Download the `MultiNaughtica_1.9.0.17_MRE_win_x64.zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
+1. Download the `MRE_1.9.0.17_win_x64.zip` file from the [Releases page](https://github.com/jaymaverick/Multinaughtica_Red_Edition/releases/latest), under **Assets**. Do not use **Source code (zip)** or the green **Code** button: they only hold the source code.
 2. Unzip it and **copy all of its files into your Subnautica game folder** (the folder that has `Subnautica.exe` in it).
 3. Double-click **`Nitrox.Launcher.exe`** in the game folder. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. Press **PLAY MULTIPLAYER**. In the game choose **Multiplayer**, add or pick your host's server and join.

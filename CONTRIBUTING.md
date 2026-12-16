@@ -1,6 +1,6 @@
 # Contributing
 
-MultiNaughtica is a fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox) that is shared as it is, with no support promise. There is no team behind it, so nobody is obliged to answer issues or merge pull requests.
+Multinaughtica Red Edition is a fork of [MultiNaughtica](https://github.com/Alexander1170/MultiNaughtica), itself a fork of [Nitrox](https://github.com/SubnauticaNitrox/Nitrox), that is shared as it is, with no support promise. There is no team behind it, so nobody is obliged to answer issues or merge pull requests.
 
 If you want to change something:
 

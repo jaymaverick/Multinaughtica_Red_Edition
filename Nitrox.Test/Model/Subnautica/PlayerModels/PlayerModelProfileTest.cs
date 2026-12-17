@@ -120,6 +120,30 @@ public class PlayerModelProfileTest
     }
 
     [TestMethod]
+    public void TheMaskIsTheDiversOwnMovedTurnedAndSized()
+    {
+        PlayerModelProfile.Default.Mask.Should().BeNull();
+        PlayerModelMask mask = PlayerModelProfile.Parse("""{ "mask": { } }""", out IReadOnlyList<string> none).Mask!;
+        none.Should().BeEmpty();
+        mask.From.Should().Be(PlayerModelMask.DIVE_SUIT);
+        mask.Scale.Should().Be(1f);
+        mask.Offset.Should().Be(System.Numerics.Vector3.Zero);
+
+        mask = PlayerModelProfile.Parse("""{ "mask": { "from": "rebreather", "offset": [0, 0.02, -0.01], "turn": [10, 0, 0], "scale": 0.9 } }""", out none).Mask!;
+        none.Should().BeEmpty();
+        mask.From.Should().Be(PlayerModelMask.REBREATHER);
+        mask.Offset.Y.Should().BeApproximately(0.02f, 1e-6f);
+        mask.Turn.X.Should().Be(10f);
+        mask.Scale.Should().BeApproximately(0.9f, 1e-6f);
+        mask.Hide.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "mask": { "hide": ["0", "face"] } }""", out none).Mask!.Hide.Should().Equal("0", "face");
+        none.Should().BeEmpty();
+
+        PlayerModelProfile.Parse("""{ "mask": { "scale": 4 } }""", out IReadOnlyList<string> problems).Mask!.Scale.Should().Be(1f);
+        problems.Should().ContainSingle(problem => problem.Contains("mask.scale"));
+    }
+
+    [TestMethod]
     public void ThePostureIsTheModelsOrTheDivers()
     {
         PlayerModelProfile.Parse("""{ "posture": "model" }""", out IReadOnlyList<string> none).OwnPosture.Should().BeTrue();

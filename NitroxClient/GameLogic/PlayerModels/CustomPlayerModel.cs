@@ -83,6 +83,20 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private float[] trimFactors = Array.Empty<float>();
     private Vector3 firstPersonOffset;
     private float gearLift;
+
+    // the diver's own glass mask on the model's head (the profile's mask): the game's mesh, skinned to copies of the vanilla bones that are kept, each frame, where they are against the vanilla head, but around the model's head
+    private SkinnedMeshRenderer maskRenderer;
+    private Transform maskAnchor;
+    private Transform[] maskVanillaBones;
+    private Transform[] maskProxies;
+    private Transform maskVanillaHead;
+    private Transform maskModelHead;
+    private Quaternion maskHeadToVanilla = Quaternion.identity;
+    private Quaternion maskBodyInHead = Quaternion.identity;
+    private PlayerModelMask maskSettings;
+    private Material[] maskVanillaMaterials;
+    private static Material invisible;
+    private float nextProfileCheckAt;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -340,6 +354,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         summary.Append($", {worn.handsNote}, profile {(profile == PlayerModelProfile.Default ? "none" : $"'{profile.DisplayNameOr(model.Id)}'")}");
         worn.Summary = summary.ToString();
+        if (profile.Mask != null)
+        {
+            summary.Append($", mask: {worn.AttachMask(profile.Mask, view, vanillaBones, bind)}");
+            worn.Summary = summary.ToString();
+        }
         worn.RequestWithoutGear(suit);
         return worn;
     }
@@ -824,6 +843,179 @@ public sealed class CustomPlayerModel : MonoBehaviour
     {
         PoseBones();
         ApplyLocalState();
+        FollowProfile();
+        PoseMask();
+    }
+
+    /// <summary>
+    /// Puts the diver's own mask (<see cref="PlayerModelMask" />) on the model's head: a second renderer of the vanilla mesh, with the vanilla materials (so the glass stays see-through), skinned to copies of its
+    /// bones that <see cref="PoseMask" /> keeps where the vanilla bones are against the vanilla head, but around the model's head. Returns a note for the log.
+    /// </summary>
+    private string AttachMask(PlayerModelMask settings, Transform bodyView, Dictionary<string, Transform> vanillaBones, Dictionary<string, PlayerModelBind> bind)
+    {
+        string path = settings.From switch
+        {
+            PlayerModelMask.DIVE_SUIT => NitroxClient.GameLogic.PlayerLogic.PlayerModel.PlayerEquipmentConstants.NORMAL_HEAD_GAME_OBJECT_NAME,
+            PlayerModelMask.REBREATHER => NitroxClient.GameLogic.PlayerLogic.PlayerModel.PlayerEquipmentConstants.REBREATHER_GAME_OBJECT_NAME,
+            _ => settings.From
+        };
+        Transform source = bodyView.Find(path);
+        SkinnedMeshRenderer vanilla = source ? source.GetComponent<SkinnedMeshRenderer>() : null;
+        if (!vanilla || !vanilla.sharedMesh)
+        {
+            return $"no skinned mesh at player_view/{path}";
+        }
+        vanillaBones.TryGetValue(PlayerModelRig.VANILLA_HEAD, out maskVanillaHead);
+        int headIndex = maskVanillaHead ? Array.FindIndex(followed, bone => bone.Vanilla == maskVanillaHead) : -1;
+        if (headIndex < 0 || !followed[headIndex].Model)
+        {
+            return "the model's head does not follow the vanilla head";
+        }
+        maskModelHead = followed[headIndex].Model;
+        // the model's head is posed already (Pose ran): this is how it is turned against the vanilla head, kept from now on
+        maskHeadToVanilla = Quaternion.Inverse(maskModelHead.rotation) * maskVanillaHead.rotation;
+        // the axes of the body (right, up, forward) as the head carries them, from the bind pose: what the offset and the turn are given in
+        maskBodyInHead = bind.TryGetValue(PlayerModelRig.VANILLA_HEAD, out PlayerModelBind headBind) ? Quaternion.Inverse(ToUnity(headBind.Rotation)) : Quaternion.identity;
+        maskSettings = settings;
+
+        maskAnchor = new GameObject("Mask_anchor").transform;
+        maskAnchor.SetParent(transform, false);
+        maskVanillaBones = vanilla.bones;
+        maskProxies = new Transform[maskVanillaBones.Length];
+        for (int i = 0; i < maskProxies.Length; i++)
+        {
+            maskProxies[i] = new GameObject(maskVanillaBones[i] ? $"Mask_{maskVanillaBones[i].name}" : "Mask_none").transform;
+            maskProxies[i].SetParent(maskAnchor, false);
+        }
+        GameObject host = new($"Mask_{vanilla.name}");
+        host.transform.SetParent(transform, false);
+        maskRenderer = host.AddComponent<SkinnedMeshRenderer>();
+        maskRenderer.sharedMesh = vanilla.sharedMesh;
+        maskVanillaMaterials = vanilla.sharedMaterials;
+        ApplyMaskMaterials();
+        maskRenderer.bones = maskProxies;
+        maskRenderer.rootBone = maskAnchor;
+        maskRenderer.quality = SkinQuality.Bone4;
+        maskRenderer.updateWhenOffscreen = true;
+        maskRenderer.shadowCastingMode = vanilla.shadowCastingMode;
+        maskRenderer.receiveShadows = vanilla.receiveShadows;
+        SkyApplier applier = host.AddComponent<SkyApplier>();
+        applier.anchorSky = Skies.Auto;
+        applier.emissiveFromPower = false;
+        applier.dynamic = true;
+        applier.renderers = [maskRenderer];
+        PoseMask();
+        string materials = string.Join(", ", vanilla.sharedMaterials.Select((material, i) => $"{i}: {(material ? $"{material.name} ({material.shader.name})" : "none")}{(MaskHides(i, material) ? " hidden" : "")}"));
+        return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}";
+    }
+
+    /// <summary>Whether the profile's mask.hide names this material: by its number, or by a piece of its name.</summary>
+    private bool MaskHides(int index, Material material)
+    {
+        foreach (string entry in maskSettings.Hide)
+        {
+            if (entry == index.ToString() || (material && material.name.IndexOf(entry, StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The vanilla materials of the mask, with the ones that mask.hide names swapped for one that draws nothing.</summary>
+    private void ApplyMaskMaterials()
+    {
+        Material[] materials = (Material[])maskVanillaMaterials.Clone();
+        for (int i = 0; i < materials.Length; i++)
+        {
+            if (MaskHides(i, materials[i]))
+            {
+                materials[i] = Invisible();
+            }
+        }
+        maskRenderer.sharedMaterials = materials;
+    }
+
+    /// <summary>A material that draws nothing: the UI shader (always in the game) with a fully transparent colour.</summary>
+    private static Material Invisible()
+    {
+        if (!invisible)
+        {
+            Shader shader = Shader.Find("UI/Default");
+            if (!shader)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+            invisible = new Material(shader) { name = "CustomPlayerModel_mask_hidden", color = new Color(0f, 0f, 0f, 0f) };
+        }
+        return invisible;
+    }
+
+    /// <summary>Once a second: when the profile file was saved since, the fit that can change while the model is worn (gearLift, the mask's offset, turn and size) is taken from it.</summary>
+    private void FollowProfile()
+    {
+        if (Time.unscaledTime < nextProfileCheckAt || string.IsNullOrEmpty(modelId))
+        {
+            return;
+        }
+        nextProfileCheckAt = Time.unscaledTime + 1f;
+        PlayerModelProfile profile = PlayerModelLibrary.RefreshProfile(modelId, out bool changed);
+        if (!changed)
+        {
+            return;
+        }
+        if (loaded != null)
+        {
+            loaded.Profile = profile;
+        }
+        gearLift = profile.GearLift;
+        if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
+        {
+            maskSettings = profile.Mask;
+            ApplyMaskMaterials();
+        }
+        else if (profile.Mask != null || maskRenderer)
+        {
+            Log.Info($"[PlayerModels] the mask of '{modelId}' was added, removed or changed its source: that takes effect when the model is put on again");
+        }
+        Log.Info($"[PlayerModels] '{modelId}' now has gearLift {gearLift:F3}{(maskRenderer ? $", mask offset {maskSettings.Offset}, turn {maskSettings.Turn}, scale {maskSettings.Scale:F2}" : "")}");
+    }
+
+    /// <summary>The mask of this frame: on the model's head as it is on the vanilla head, moved, turned and sized as the profile says; drawn while the model with gear is, and not in first person.</summary>
+    private void PoseMask()
+    {
+        if (!maskRenderer)
+        {
+            return;
+        }
+        bool show = modelRenderer && modelRenderer.enabled && gearOn && !(isLocal && headHidden) && maskModelHead && maskVanillaHead;
+        maskRenderer.enabled = show;
+        if (!show)
+        {
+            return;
+        }
+        Quaternion head = maskModelHead.rotation * maskHeadToVanilla;
+        Quaternion body = head * maskBodyInHead;
+        Quaternion turn = body * Quaternion.Euler(ToUnity(maskSettings.Turn)) * Quaternion.Inverse(body);
+        Vector3 position = maskModelHead.position + body * ToUnity(maskSettings.Offset);
+        maskAnchor.SetPositionAndRotation(position, turn * head);
+        Vector3 wanted = maskVanillaHead.lossyScale * maskSettings.Scale;
+        Vector3 parent = transform.lossyScale;
+        maskAnchor.localScale = new Vector3(wanted.x / parent.x, wanted.y / parent.y, wanted.z / parent.z);
+        Quaternion toVanillaHead = Quaternion.Inverse(maskVanillaHead.rotation);
+        Vector3 headScale = maskVanillaHead.lossyScale;
+        for (int i = 0; i < maskProxies.Length; i++)
+        {
+            Transform bone = maskVanillaBones[i];
+            if (!bone)
+            {
+                continue;
+            }
+            maskProxies[i].localPosition = maskVanillaHead.InverseTransformPoint(bone.position);
+            maskProxies[i].localRotation = toVanillaHead * bone.rotation;
+            Vector3 boneScale = bone.lossyScale;
+            maskProxies[i].localScale = new Vector3(boneScale.x / headScale.x, boneScale.y / headScale.y, boneScale.z / headScale.z);
+        }
     }
 
     /// <summary>

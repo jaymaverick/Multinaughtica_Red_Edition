@@ -171,6 +171,9 @@ public static class PlayerModelBuilder
         {
             ConvertToDxt5nm(normal);
         }
+        Compress(baseColor);
+        Compress(normal);
+        Compress(metallicRoughness);
         string textures = $"{Describe(baseColor)} {Describe(normal)} {Describe(metallicRoughness)}";
         float height = glb.BoundsMax[1] - glb.BoundsMin[1];
         Log.Info($"[PlayerModels] loaded '{id}': {glb.VertexCount} vertices, {glb.TriangleCount} triangles, {glb.SkinJoints.Length} bones, {glb.Clips.Count} clips, height {height:0.00} m, textures {textures}, normal map {encoding}");
@@ -251,6 +254,22 @@ public static class PlayerModelBuilder
         longest = Math.Max(longest, metallicMilliseconds);
         yield return null;
 
+        // one texture compressed in each frame, like the decoding
+        long compressMilliseconds = 0;
+        foreach (Texture2D texture in new[] { baseColor, normal, metallicRoughness })
+        {
+            if (!texture)
+            {
+                continue;
+            }
+            step.Restart();
+            Compress(texture);
+            compressMilliseconds += step.ElapsedMilliseconds;
+            longest = Math.Max(longest, step.ElapsedMilliseconds);
+            frames++;
+            yield return null;
+        }
+
         failure = colorFailure ?? normalFailure ?? metallicFailure;
         if (failure != null)
         {
@@ -269,8 +288,8 @@ public static class PlayerModelBuilder
         result.Model = new LoadedPlayerModel(id, path, fileBytes, glb, mesh, baseColor, normal, metallicRoughness, encoding);
         StringBuilder timing = new();
         timing.Append($"[PlayerModels] loaded '{id}' in steps: {glb.VertexCount} vertices, {glb.SkinJoints.Length} bones, height {height:0.00} m, {wall.ElapsedMilliseconds} ms in all over {frames + 6} frames ");
-        timing.Append($"(file and JSON {parseMilliseconds} ms off the main thread, mesh {meshMilliseconds} ms, colour {colorMilliseconds} ms, normal {normalMilliseconds} ms, metallic {metallicMilliseconds} ms), ");
-        timing.Append($"longest step on the main thread {longest} ms");
+        timing.Append($"(file and JSON {parseMilliseconds} ms off the main thread, mesh {meshMilliseconds} ms, colour {colorMilliseconds} ms, normal {normalMilliseconds} ms, metallic {metallicMilliseconds} ms, compression {compressMilliseconds} ms), ");
+        timing.Append($"longest step on the main thread {longest} ms, textures {Describe(baseColor)} {Describe(normal)} {Describe(metallicRoughness)}");
         Log.Info(timing.ToString());
     }
 
@@ -292,7 +311,7 @@ public static class PlayerModelBuilder
         }
     }
 
-    private static string Describe(Texture2D texture) => texture ? $"{texture.width}x{texture.height}" : "none";
+    private static string Describe(Texture2D texture) => texture ? $"{texture.width}x{texture.height} {texture.format}" : "none";
 
     private static Mesh BuildMesh(string id, GlbModel glb)
     {
@@ -389,6 +408,24 @@ public static class PlayerModelBuilder
         texture.filterMode = FilterMode.Trilinear;
         texture.anisoLevel = 4;
         return texture;
+    }
+
+    /// <summary>
+    /// Compresses a decoded texture the way the game stores its own (DXT1 for an image that Unity decodes without alpha, a JPEG; DXT5 for one with it, a PNG) and frees its copy in main memory. A decoded image is plain RGBA: a 4096
+    /// pixel one with its mipmaps takes about 90 MB of video memory, which made a weaker machine stutter once a model was worn; compressed it takes 11 to 22 MB. Nothing reads the pixels after this (the
+    /// DXT5nm conversion comes before it). An image whose sides are not multiples of 4 cannot be compressed this way and stays as it is.
+    /// </summary>
+    private static void Compress(Texture2D texture)
+    {
+        if (!texture)
+        {
+            return;
+        }
+        if (texture.width % 4 == 0 && texture.height % 4 == 0)
+        {
+            texture.Compress(false);
+        }
+        texture.Apply(false, true);
     }
 
     /// <summary>The layout that Unity's shaders unpack as a normal map (<c>UnpackNormal</c> reads x from the alpha channel and y from the green one): (1, y, 1, x).</summary>

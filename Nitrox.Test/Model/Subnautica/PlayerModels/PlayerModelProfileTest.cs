@@ -37,6 +37,7 @@ public class PlayerModelProfileTest
             profile.ScaleSource.Should().BeNull();
             profile.ScaleFactor.Should().BeNull();
             profile.EyeHeight.Should().BeNull();
+            profile.OwnPosture.Should().BeFalse("the diver's posture is the default");
             profile.SharedEmotes.Should().BeFalse("no model ships, so nothing is shared unless a profile names a source");
             profile.EmoteSource.Should().Be(PlayerModelProfile.DEFAULT_EMOTE_SOURCE);
             profile.HiddenBones.Should().Equal("Head");
@@ -96,6 +97,17 @@ public class PlayerModelProfileTest
         problems.Should().ContainSingle().Which.Should().Contain("not JSON");
         profile.DisplayName.Should().BeNull();
         profile.SharedEmotes.Should().BeFalse("no source is named");
+    }
+
+    [TestMethod]
+    public void ThePostureIsTheModelsOrTheDivers()
+    {
+        PlayerModelProfile.Parse("""{ "posture": "model" }""", out IReadOnlyList<string> none).OwnPosture.Should().BeTrue();
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "posture": "Diver" }""", out none).OwnPosture.Should().BeFalse();
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "posture": "slouch" }""", out IReadOnlyList<string> problems).OwnPosture.Should().BeFalse();
+        problems.Should().ContainSingle(problem => problem.Contains("posture"));
     }
 
     [TestMethod]

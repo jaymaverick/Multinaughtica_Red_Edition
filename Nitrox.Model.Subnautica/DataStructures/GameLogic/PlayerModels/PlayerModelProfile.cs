@@ -44,6 +44,12 @@ public sealed class PlayerModelProfile
     /// <summary>The height of the model's eyes above its feet in the model's own units: the sizing by the head then takes the eye height of the diver (the camera bone) against it; null: the head bone is used.</summary>
     public float? EyeHeight { get; private set; }
 
+    /// <summary>
+    /// Whether the spine and the neck keep the model's own posture (<c>"posture": "model"</c>) instead of taking the diver's (<c>"diver"</c>, the default): a model that stands straighter than the diver otherwise
+    /// leans its head forward as far as his is, plus the difference.
+    /// </summary>
+    public bool OwnPosture { get; private set; }
+
     /// <summary>How the rig names its bones (the Mixamo names with the exporter's prefix unless the profile says otherwise).</summary>
     public PlayerModelBoneNames BoneNames { get; private set; } = PlayerModelBoneNames.Mixamo;
 
@@ -137,6 +143,18 @@ public sealed class PlayerModelProfile
             profile.ScaleFactor = InRange(ReadFloat(scale, "factor", "scale.", found), "scale.factor", 0.2f, 5f, found);
         }
         profile.EyeHeight = InRange(ReadFloat(root, "eyeHeight", "", found), "eyeHeight", 0.3f, 3f, found);
+        string? posture = ReadString(root, "posture", "", found, 16);
+        if (posture != null)
+        {
+            if (posture.Equals("model", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.OwnPosture = true;
+            }
+            else if (!posture.Equals("diver", StringComparison.OrdinalIgnoreCase))
+            {
+                found.Add($"posture '{posture}' is neither model nor diver: the diver's is used");
+            }
+        }
 
         if (Object(root, "bones", found) is { } bones)
         {

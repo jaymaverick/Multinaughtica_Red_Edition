@@ -36,6 +36,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
         public Vector3 LocalAim;
 
         public bool CorrectsAim;
+        /// <summary>The model's own rest direction of the stretch in the frame of <see cref="VanillaAim" /> (the profile's "posture": "model"), zero to point where the vanilla stretch points.</summary>
+        public Vector3 AimInVanillaAim;
     }
 
     private RemotePlayer owner;
@@ -221,7 +223,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
         Vector3 attachPosition = attach ? attach.localPosition : Vector3.zero;
         Quaternion attachRotation = attach ? attach.localRotation : Quaternion.identity;
         PlayerModelProfile profile = model.Profile;
-        PlayerModelCalibration calibration = PlayerModelRig.Calibrate(model.Rest, bind, ToNumerics(attachPosition), ToNumerics(attachRotation), profile.ScaleSource ?? scaleSource, profile.BoneNames, profile.ScaleFactor, profile.EyeHeight);
+        PlayerModelCalibration calibration = PlayerModelRig.Calibrate(model.Rest, bind, ToNumerics(attachPosition), ToNumerics(attachRotation), profile.ScaleSource ?? scaleSource, profile.BoneNames, profile.ScaleFactor, profile.EyeHeight,
+                                                                       profile.OwnPosture);
 
         GameObject root = PlayerModelBuilder.Instantiate(model, view.parent, suit, out Transform[] nodes);
         createdRoot = root;
@@ -246,7 +249,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
                     VanillaAim = vanillaAim,
                     ModelAim = constant.MixamoAimNode >= 0 ? nodes[constant.MixamoAimNode] : null,
                     LocalAim = ToUnity(constant.LocalAim),
-                    CorrectsAim = constant.FollowsSegment && vanillaAim
+                    CorrectsAim = constant.FollowsSegment && vanillaAim,
+                    AimInVanillaAim = ToUnity(constant.AimInVanillaAim)
                 });
             }
             else
@@ -771,7 +775,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
             if (bones[i].CorrectsAim)
             {
                 // the stretch between two joints of the spine is turned by the upper bone in the vanilla body and by the lower one in the model: turn this bone on until its stretch points where the vanilla one does
-                Vector3 wanted = bones[i].VanillaAim.position - bones[i].Vanilla.position;
+                Vector3 wanted = bones[i].AimInVanillaAim != Vector3.zero
+                                     ? bones[i].VanillaAim.rotation * bones[i].AimInVanillaAim
+                                     : bones[i].VanillaAim.position - bones[i].Vanilla.position;
                 if (wanted.sqrMagnitude > 1e-8f)
                 {
                     rotation = Quaternion.FromToRotation(rotation * bones[i].LocalAim, wanted) * rotation;

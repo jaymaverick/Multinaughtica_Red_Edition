@@ -94,6 +94,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Quaternion maskHeadToVanilla = Quaternion.identity;
     private Quaternion maskBodyInHead = Quaternion.identity;
     private PlayerModelMask maskSettings;
+    private float nextProfileCheckAt;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -840,6 +841,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     {
         PoseBones();
         ApplyLocalState();
+        FollowProfile();
         PoseMask();
     }
 
@@ -902,6 +904,35 @@ public sealed class CustomPlayerModel : MonoBehaviour
         PoseMask();
         string materials = string.Join(", ", vanilla.sharedMaterials.Select(material => material ? $"{material.name} ({material.shader.name})" : "none"));
         return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}";
+    }
+
+    /// <summary>Once a second: when the profile file was saved since, the fit that can change while the model is worn (gearLift, the mask's offset, turn and size) is taken from it.</summary>
+    private void FollowProfile()
+    {
+        if (Time.unscaledTime < nextProfileCheckAt || string.IsNullOrEmpty(modelId))
+        {
+            return;
+        }
+        nextProfileCheckAt = Time.unscaledTime + 1f;
+        PlayerModelProfile profile = PlayerModelLibrary.RefreshProfile(modelId, out bool changed);
+        if (!changed)
+        {
+            return;
+        }
+        if (loaded != null)
+        {
+            loaded.Profile = profile;
+        }
+        gearLift = profile.GearLift;
+        if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
+        {
+            maskSettings = profile.Mask;
+        }
+        else if (profile.Mask != null || maskRenderer)
+        {
+            Log.Info($"[PlayerModels] the mask of '{modelId}' was added, removed or changed its source: that takes effect when the model is put on again");
+        }
+        Log.Info($"[PlayerModels] '{modelId}' now has gearLift {gearLift:F3}{(maskRenderer ? $", mask offset {maskSettings.Offset}, turn {maskSettings.Turn}, scale {maskSettings.Scale:F2}" : "")}");
     }
 
     /// <summary>The mask of this frame: on the model's head as it is on the vanilla head, moved, turned and sized as the profile says; drawn while the model with gear is, and not in first person.</summary>

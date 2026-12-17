@@ -23,6 +23,7 @@ public static class PlayerModelLibrary
     private static readonly Dictionary<string, List<Action<LoadedPlayerModel>>> waiting = new(StringComparer.Ordinal);
     private static readonly HashSet<string> failed = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, PlayerModelProfile> profiles = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, DateTime> profileTimes = new(StringComparer.Ordinal);
 
     /// <summary>The ids of the models that were found, in alphabetical order.</summary>
     public static IReadOnlyList<string> Ids
@@ -46,6 +47,7 @@ public static class PlayerModelLibrary
         files.Clear();
         failed.Clear();
         profiles.Clear();
+        profileTimes.Clear();
         SharedEmotes.Reset();
         lock (emoteLock)
         {
@@ -74,6 +76,42 @@ public static class PlayerModelLibrary
     {
         EnsureScanned();
         return !string.IsNullOrEmpty(id) && profiles.TryGetValue(id, out PlayerModelProfile profile) ? profile : PlayerModelProfile.Default;
+    }
+
+    /// <summary>
+    /// The profile of the model as its file is now: read again when the file was saved since it was last read (so that a fit, the mask's or the gearLift, can be tuned while the game runs). <paramref name="changed" />
+    /// says whether it was read again.
+    /// </summary>
+    public static PlayerModelProfile RefreshProfile(string id, out bool changed)
+    {
+        changed = false;
+        if (!TryGetPath(id, out string glbPath))
+        {
+            return ProfileOf(id);
+        }
+        DateTime written = ProfileTime(glbPath, id);
+        if (profileTimes.TryGetValue(id, out DateTime known) && known == written)
+        {
+            return ProfileOf(id);
+        }
+        profileTimes[id] = written;
+        profiles[id] = ReadProfile(glbPath, id);
+        changed = true;
+        Log.Info($"[PlayerModels] the profile of '{id}' was read again: it was saved while the game runs");
+        return profiles[id];
+    }
+
+    private static DateTime ProfileTime(string glbPath, string id)
+    {
+        try
+        {
+            string path = Path.Combine(Path.GetDirectoryName(glbPath) ?? "", $"{id}{PlayerModelProfile.FILE_SUFFIX}");
+            return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+        }
+        catch (Exception)
+        {
+            return DateTime.MinValue;
+        }
     }
 
     /// <summary>The name that the Options list shows for the model: the one in its profile, else its file name made presentable ("Default" for the vanilla body).</summary>
@@ -393,6 +431,7 @@ public static class PlayerModelLibrary
                 // the player's own folder is scanned last and wins (with the profile that lies beside its file, if there is one)
                 files[id] = file;
                 profiles[id] = ReadProfile(file, id);
+                profileTimes[id] = ProfileTime(file, id);
             }
         }
         catch (Exception exception)

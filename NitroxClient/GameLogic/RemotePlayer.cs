@@ -714,6 +714,12 @@ public class RemotePlayer : INitroxPlayer
         wornEquipment = equippedItems;
         // A sleeper, and a player sitting on a bench or chair, is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
         PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot || IsSeated ? new List<TechType>() : equippedItems);
+        // a custom model shows its version without gear in the same states, whatever he carries
+        CustomPlayerModel custom = CustomPlayerModels.Of(this);
+        if (custom)
+        {
+            custom.SetGear(!(BedRoot || IsSeated));
+        }
     }
 
     /// <summary>

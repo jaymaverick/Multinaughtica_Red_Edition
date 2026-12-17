@@ -141,8 +141,12 @@ public class LocalPlayer : ILocalNitroxPlayer
 
     public void BroadcastQuickSlotsBindingChanged(Optional<NitroxId>[] slotItemIds) => throttledPacketSender.SendThrottled(new PlayerQuickSlotsBindingChanged(slotItemIds), (packet) => 1);
 
+    /// <summary>Whether the local player sits on a bench or chair: from the sit-down until he starts to stand up (a custom player model shows its version without gear then).</summary>
+    public bool IsSeated { get; private set; }
+
     public void BroadcastBenchChanged(NitroxId bench, BenchChanged.BenchChangeState changeState)
     {
+        IsSeated = changeState == BenchChanged.BenchChangeState.SITTING_DOWN;
         if (SessionId.HasValue)
         {
             packetSender.Send(new BenchChanged(SessionId.Value, bench, changeState));

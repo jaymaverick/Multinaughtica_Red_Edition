@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Nitrox.Model.Core;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.PlayerModels;
 using UnityEngine;
 
@@ -56,6 +57,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Transform vanillaAttach;
     private Transform modelAttach;
     private SkinnedMeshRenderer modelRenderer;
+    // the model without its diving gear (the profile's withoutGear), on the same skeleton: drawn instead of modelRenderer while the player sits or lies in a bed
+    private SkinnedMeshRenderer withoutGearRenderer;
+    private bool gearOn = true;
+    private LocalPlayer localPlayer;
+    private SleepManager sleepManager;
     private bool restored;
     private LoadedPlayerModel loaded;
     private Transform[] nodes;
@@ -333,7 +339,126 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         summary.Append($", {worn.handsNote}, profile {(profile == PlayerModelProfile.Default ? "none" : $"'{profile.DisplayNameOr(model.Id)}'")}");
         worn.Summary = summary.ToString();
+        worn.RequestWithoutGear(suit);
         return worn;
+    }
+
+    /// <summary>Whether the copy shows the model with its gear (standing, swimming) or the one without (sitting, in a bed); false only once a model without gear is put on the same skeleton.</summary>
+    public bool ShowsWithoutGear => withoutGearRenderer && !gearOn;
+
+    /// <summary>
+    /// Loads the model that the profile names for the states without gear (in steps, so nothing hitches) and puts its mesh on this copy's skeleton. Until it is there, and when it cannot be, the model with gear is
+    /// shown in every state.
+    /// </summary>
+    private void RequestWithoutGear(Material suit)
+    {
+        string id = loaded.Profile.WithoutGear;
+        if (id == null || id == modelId)
+        {
+            return;
+        }
+        if (!PlayerModelLibrary.TryGetPath(id, out _))
+        {
+            Log.Warn($"[PlayerModels] the profile of '{modelId}' names '{id}' for the states without gear and this game has no file of that name: '{modelId}' is shown in every state");
+            return;
+        }
+        PlayerModelLibrary.LoadAsync(id, withoutGear =>
+        {
+            if (!this || withoutGear == null)
+            {
+                return;
+            }
+            try
+            {
+                AttachWithoutGear(withoutGear, suit);
+            }
+            catch (Exception exception)
+            {
+                Log.Error(exception, $"[PlayerModels] '{id}' could not be put on the skeleton of '{modelId}': '{modelId}' is shown in every state");
+            }
+        });
+    }
+
+    private void AttachWithoutGear(LoadedPlayerModel withoutGear, Material suit)
+    {
+        Dictionary<string, Transform> byName = new();
+        foreach (Transform node in nodes)
+        {
+            if (node && !byName.ContainsKey(node.name))
+            {
+                byName[node.name] = node;
+            }
+        }
+        GlbModel glb = withoutGear.Glb;
+        Transform[] bones = new Transform[glb.SkinJoints.Length];
+        for (int i = 0; i < bones.Length; i++)
+        {
+            string name = glb.Nodes[glb.SkinJoints[i]].Name;
+            if (!byName.TryGetValue(name, out bones[i]))
+            {
+                Log.Warn($"[PlayerModels] '{withoutGear.Id}' has the bone '{name}' that '{modelId}' lacks: they need the same skeleton, '{modelId}' is shown in every state");
+                return;
+            }
+        }
+        if (!suit)
+        {
+            suit = PlayerModelBuilder.SuitMaterial();
+        }
+        GameObject host = new($"WithoutGear_{withoutGear.Id}");
+        host.transform.SetParent(modelRenderer ? modelRenderer.transform : transform, false);
+        withoutGearRenderer = PlayerModelBuilder.AddSkin(host, withoutGear, bones, suit);
+        SkyApplier applier = host.AddComponent<SkyApplier>();
+        applier.anchorSky = Skies.Auto;
+        applier.emissiveFromPower = false;
+        applier.dynamic = true;
+        applier.renderers = [withoutGearRenderer];
+        modelRenderers = modelRenderers == null ? [withoutGearRenderer] : modelRenderers.Append(withoutGearRenderer).ToArray();
+        if (owner != null)
+        {
+            gearOn = !(owner.BedRoot || owner.IsSeated);
+        }
+        ShowGearState();
+        Log.Info($"[PlayerModels] '{withoutGear.Id}' is shown instead of '{modelId}' on {(owner != null ? owner.PlayerName : "this player")} while sitting or in a bed");
+    }
+
+    /// <summary>The player sits down or lies in a bed (false), or stands up again (true): the model without gear is shown, or the one with it.</summary>
+    public void SetGear(bool on)
+    {
+        if (gearOn == on)
+        {
+            return;
+        }
+        gearOn = on;
+        ShowGearState();
+    }
+
+    private void ShowGearState()
+    {
+        if (!withoutGearRenderer)
+        {
+            return;
+        }
+        bool visible = !isLocal || modelShown;
+        if (modelRenderer)
+        {
+            modelRenderer.enabled = visible && gearOn;
+        }
+        withoutGearRenderer.enabled = visible && !gearOn;
+    }
+
+    /// <summary>Whether the local player sits on a bench or chair or lies in a bed now.</summary>
+    private bool LocalSeatedOrInBed()
+    {
+        try
+        {
+            localPlayer ??= NitroxServiceLocator.LocateService<LocalPlayer>();
+            sleepManager ??= NitroxServiceLocator.LocateService<SleepManager>();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        return (localPlayer != null && localPlayer.IsSeated) || (sleepManager != null && sleepManager.IsLocalPlayerInBed);
     }
 
     /// <summary>
@@ -642,6 +767,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
         {
             Destroy(modelRenderer.sharedMaterial);
         }
+        if (withoutGearRenderer && withoutGearRenderer.sharedMaterial)
+        {
+            Destroy(withoutGearRenderer.sharedMaterial);
+        }
         CustomPlayerModels.Forget(this);
     }
 
@@ -681,9 +810,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
             }
         }
         bool show = FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
-        if (show != modelShown && modelRenderers != null)
+        bool gear = !(withoutGearRenderer && LocalSeatedOrInBed());
+        if ((show != modelShown || gear != gearOn) && modelRenderers != null)
         {
             modelShown = show;
+            gearOn = gear;
             foreach (SkinnedMeshRenderer modelMesh in modelRenderers)
             {
                 if (modelMesh)
@@ -691,6 +822,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
                     modelMesh.enabled = show;
                 }
             }
+            ShowGearState();
         }
         float hiddenScale = FirstPersonModelRules.HeadScale(headHidden);
         for (int i = 0; i < hiddenBones.Length; i++)

@@ -50,6 +50,12 @@ public sealed class PlayerModelProfile
     /// </summary>
     public bool OwnPosture { get; private set; }
 
+    /// <summary>
+    /// The id of the model shown instead of this one while the player sits on a bench or chair or lies in a bed (<c>"withoutGear": "player-robin"</c>): the same character without its diving gear. It must have
+    /// the same skeleton (bone names). Null for none: the model looks the same in every state.
+    /// </summary>
+    public string? WithoutGear { get; private set; }
+
     /// <summary>How the rig names its bones (the Mixamo names with the exporter's prefix unless the profile says otherwise).</summary>
     public PlayerModelBoneNames BoneNames { get; private set; } = PlayerModelBoneNames.Mixamo;
 
@@ -143,6 +149,18 @@ public sealed class PlayerModelProfile
             profile.ScaleFactor = InRange(ReadFloat(scale, "factor", "scale.", found), "scale.factor", 0.2f, 5f, found);
         }
         profile.EyeHeight = InRange(ReadFloat(root, "eyeHeight", "", found), "eyeHeight", 0.3f, 3f, found);
+        string? withoutGear = ReadString(root, "withoutGear", "", found, PlayerModelRules.MAX_ID_LENGTH);
+        if (withoutGear != null)
+        {
+            if (PlayerModelRules.IsValidId(withoutGear))
+            {
+                profile.WithoutGear = withoutGear;
+            }
+            else
+            {
+                found.Add($"withoutGear '{withoutGear}' is not the id of a model (its file name without .glb): ignored");
+            }
+        }
         string? posture = ReadString(root, "posture", "", found, 16);
         if (posture != null)
         {

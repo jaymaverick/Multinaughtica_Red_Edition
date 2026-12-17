@@ -471,16 +471,26 @@ public static class PlayerModelBuilder
             all[i].localScale = new Vector3(node.Scale[0], node.Scale[1], node.Scale[2]);
         }
 
-        SkinnedMeshRenderer renderer = all[glb.MeshNode].gameObject.AddComponent<SkinnedMeshRenderer>();
+        AddSkin(all[glb.MeshNode].gameObject, model, glb.SkinJoints.Select(joint => all[joint]).ToArray(), materialSource);
+        return root;
+    }
+
+    /// <summary>
+    /// The skinned mesh of <paramref name="model" /> on <paramref name="host" />, moved by <paramref name="bones" /> (one transform for each joint of its skin, in the order of the skin): the model's own skeleton, or
+    /// the skeleton of another copy with the same bones (the model without gear on the skeleton of the model with it, <see cref="PlayerModelProfile.WithoutGear" />).
+    /// </summary>
+    public static SkinnedMeshRenderer AddSkin(GameObject host, LoadedPlayerModel model, Transform[] bones, Material materialSource)
+    {
+        SkinnedMeshRenderer renderer = host.AddComponent<SkinnedMeshRenderer>();
         renderer.sharedMesh = model.Mesh;
-        renderer.bones = glb.SkinJoints.Select(joint => all[joint]).ToArray();
-        renderer.rootBone = all[glb.SkinJoints[0]];
+        renderer.bones = bones;
+        renderer.rootBone = bones[0];
         renderer.sharedMaterial = CreateMaterial(model, materialSource);
         renderer.quality = SkinQuality.Bone4;
         renderer.updateWhenOffscreen = true;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         renderer.receiveShadows = true;
-        return root;
+        return renderer;
     }
 
     /// <summary>The material of the dive suit body of the local player's body prototype: what the materials of the models are copied from. Null before the prototype exists.</summary>

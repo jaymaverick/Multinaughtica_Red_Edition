@@ -222,7 +222,8 @@ public sealed class PlayerModelProfile
         {
             string from = ReadString(mask, "from", "mask.", found, 200) ?? PlayerModelMask.DIVE_SUIT;
             float maskScale = InRange(ReadFloat(mask, "scale", "mask.", found), "mask.scale", 0.5f, 2f, found) ?? 1f;
-            profile.Mask = new PlayerModelMask(from, ReadVector(mask, "offset", "mask.", found, 0.3f) ?? Vector3.Zero, ReadVector(mask, "turn", "mask.", found, 180f) ?? Vector3.Zero, maskScale);
+            profile.Mask = new PlayerModelMask(from, ReadVector(mask, "offset", "mask.", found, 0.3f) ?? Vector3.Zero, ReadVector(mask, "turn", "mask.", found, 180f) ?? Vector3.Zero, maskScale,
+                                               ReadNames(mask, "hide", "mask.", found) ?? []);
         }
 
         if (Object(root, "firstPerson", found) is { } firstPerson)
@@ -440,8 +441,9 @@ public sealed class PlayerModelMask
     /// <summary>The rebreather's mask.</summary>
     public const string REBREATHER = "rebreather";
 
-    public PlayerModelMask(string from, Vector3 offset, Vector3 turn, float scale)
+    public PlayerModelMask(string from, Vector3 offset, Vector3 turn, float scale, IReadOnlyList<string>? hide = null)
     {
+        Hide = hide ?? [];
         From = from;
         Offset = offset;
         Turn = turn;
@@ -456,4 +458,7 @@ public sealed class PlayerModelMask
     public Vector3 Turn { get; }
 
     public float Scale { get; }
+
+    /// <summary>The parts of the mesh that are not drawn (the diver's face that comes with his mask): a material by its number (0 is the first) or by a piece of its name, as the game log lists them.</summary>
+    public IReadOnlyList<string> Hide { get; }
 }

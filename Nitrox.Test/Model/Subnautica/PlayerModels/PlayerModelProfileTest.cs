@@ -135,6 +135,9 @@ public class PlayerModelProfileTest
         mask.Offset.Y.Should().BeApproximately(0.02f, 1e-6f);
         mask.Turn.X.Should().Be(10f);
         mask.Scale.Should().BeApproximately(0.9f, 1e-6f);
+        mask.Hide.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "mask": { "hide": ["0", "face"] } }""", out none).Mask!.Hide.Should().Equal("0", "face");
+        none.Should().BeEmpty();
 
         PlayerModelProfile.Parse("""{ "mask": { "scale": 4 } }""", out IReadOnlyList<string> problems).Mask!.Scale.Should().Be(1f);
         problems.Should().ContainSingle(problem => problem.Contains("mask.scale"));

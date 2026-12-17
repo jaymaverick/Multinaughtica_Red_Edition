@@ -94,6 +94,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Quaternion maskHeadToVanilla = Quaternion.identity;
     private Quaternion maskBodyInHead = Quaternion.identity;
     private PlayerModelMask maskSettings;
+    private Material[] maskVanillaMaterials;
+    private static Material invisible;
     private float nextProfileCheckAt;
     private bool headHidden;
     private bool emoteView;
@@ -889,7 +891,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
         host.transform.SetParent(transform, false);
         maskRenderer = host.AddComponent<SkinnedMeshRenderer>();
         maskRenderer.sharedMesh = vanilla.sharedMesh;
-        maskRenderer.sharedMaterials = vanilla.sharedMaterials;
+        maskVanillaMaterials = vanilla.sharedMaterials;
+        ApplyMaskMaterials();
         maskRenderer.bones = maskProxies;
         maskRenderer.rootBone = maskAnchor;
         maskRenderer.quality = SkinQuality.Bone4;
@@ -902,8 +905,46 @@ public sealed class CustomPlayerModel : MonoBehaviour
         applier.dynamic = true;
         applier.renderers = [maskRenderer];
         PoseMask();
-        string materials = string.Join(", ", vanilla.sharedMaterials.Select(material => material ? $"{material.name} ({material.shader.name})" : "none"));
+        string materials = string.Join(", ", vanilla.sharedMaterials.Select((material, i) => $"{i}: {(material ? $"{material.name} ({material.shader.name})" : "none")}{(MaskHides(i, material) ? " hidden" : "")}"));
         return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}";
+    }
+
+    /// <summary>Whether the profile's mask.hide names this material: by its number, or by a piece of its name.</summary>
+    private bool MaskHides(int index, Material material)
+    {
+        foreach (string entry in maskSettings.Hide)
+        {
+            if (entry == index.ToString() || (material && material.name.IndexOf(entry, StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The vanilla materials of the mask, with the ones that mask.hide names swapped for one that draws nothing.</summary>
+    private void ApplyMaskMaterials()
+    {
+        Material[] materials = (Material[])maskVanillaMaterials.Clone();
+        for (int i = 0; i < materials.Length; i++)
+        {
+            if (MaskHides(i, materials[i]))
+            {
+                materials[i] = Invisible();
+            }
+        }
+        maskRenderer.sharedMaterials = materials;
+    }
+
+    /// <summary>A material that draws nothing: the UI shader (always in the game) with a fully transparent colour.</summary>
+    private static Material Invisible()
+    {
+        if (!invisible)
+        {
+            Shader shader = Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
+            invisible = new Material(shader) { name = "CustomPlayerModel_mask_hidden", color = new Color(0f, 0f, 0f, 0f) };
+        }
+        return invisible;
     }
 
     /// <summary>Once a second: when the profile file was saved since, the fit that can change while the model is worn (gearLift, the mask's offset, turn and size) is taken from it.</summary>
@@ -927,6 +968,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
         {
             maskSettings = profile.Mask;
+            ApplyMaskMaterials();
         }
         else if (profile.Mask != null || maskRenderer)
         {

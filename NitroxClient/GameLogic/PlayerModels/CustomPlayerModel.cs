@@ -447,12 +447,12 @@ public sealed class CustomPlayerModel : MonoBehaviour
     }
 
     /// <summary>The equipment slots of diving gear: what a player has on in one of them shows the model with gear (the chips do not count).</summary>
-    private static readonly string[] gearSlots = ["Head", "Body", "Gloves", "Foot", "Tank"];
+    private static readonly string[] gearSlots = ["Head", "Body", "Gloves", "Foots", "Tank"];
 
     /// <summary>Whether this item is diving gear (a mask or helmet, a suit, gloves, fins, a tank), not a chip.</summary>
     public static bool IsGear(TechType techType)
     {
-        return TechData.GetEquipmentType(techType) is EquipmentType.Head or EquipmentType.Body or EquipmentType.Gloves or EquipmentType.Foot or EquipmentType.Tank;
+        return TechData.GetEquipmentType(techType) is EquipmentType.Head or EquipmentType.Body or EquipmentType.Gloves or EquipmentType.Foots or EquipmentType.Tank;
     }
 
     /// <summary>Whether the model with gear is shown: the player stands (not on a seat, not in a bed) and has any diving gear on.</summary>

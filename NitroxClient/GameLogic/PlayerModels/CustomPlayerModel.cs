@@ -415,13 +415,13 @@ public sealed class CustomPlayerModel : MonoBehaviour
         modelRenderers = modelRenderers == null ? [withoutGearRenderer] : modelRenderers.Append(withoutGearRenderer).ToArray();
         if (owner != null)
         {
-            gearOn = !(owner.BedRoot || owner.IsSeated);
+            gearOn = ShowsGear(owner.BedRoot || owner.IsSeated, owner.WornEquipment);
         }
         ShowGearState();
-        Log.Info($"[PlayerModels] '{withoutGear.Id}' is shown instead of '{modelId}' on {(owner != null ? owner.PlayerName : "this player")} while sitting or in a bed");
+        Log.Info($"[PlayerModels] '{withoutGear.Id}' is shown instead of '{modelId}' on {(owner != null ? owner.PlayerName : "this player")} while sitting, in a bed or without diving gear");
     }
 
-    /// <summary>The player sits down or lies in a bed (false), or stands up again (true): the model without gear is shown, or the one with it.</summary>
+    /// <summary>The model with gear (true: standing, with any diving gear on) or the one without (false: sitting, in a bed, or no gear on) is shown.</summary>
     public void SetGear(bool on)
     {
         if (gearOn == on)
@@ -444,6 +444,39 @@ public sealed class CustomPlayerModel : MonoBehaviour
             modelRenderer.enabled = visible && gearOn;
         }
         withoutGearRenderer.enabled = visible && !gearOn;
+    }
+
+    /// <summary>The equipment slots of diving gear: what a player has on in one of them shows the model with gear (the chips do not count).</summary>
+    private static readonly string[] gearSlots = ["Head", "Body", "Gloves", "Foot", "Tank"];
+
+    /// <summary>Whether this item is diving gear (a mask or helmet, a suit, gloves, fins, a tank), not a chip.</summary>
+    public static bool IsGear(TechType techType)
+    {
+        return TechData.GetEquipmentType(techType) is EquipmentType.Head or EquipmentType.Body or EquipmentType.Gloves or EquipmentType.Foot or EquipmentType.Tank;
+    }
+
+    /// <summary>Whether the model with gear is shown: the player stands (not on a seat, not in a bed) and has any diving gear on.</summary>
+    public static bool ShowsGear(bool seatedOrInBed, IEnumerable<TechType> equipped)
+    {
+        return !seatedOrInBed && equipped != null && equipped.Any(IsGear);
+    }
+
+    /// <summary>Whether the local player has any diving gear on now.</summary>
+    private static bool LocalWearsGear()
+    {
+        Equipment equipment = Inventory.main ? Inventory.main.equipment : null;
+        if (equipment == null)
+        {
+            return false;
+        }
+        foreach (string slot in gearSlots)
+        {
+            if (equipment.GetTechTypeInSlot(slot) != TechType.None)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Whether the local player sits on a bench or chair or lies in a bed now.</summary>
@@ -810,7 +843,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             }
         }
         bool show = FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
-        bool gear = !(withoutGearRenderer && LocalSeatedOrInBed());
+        bool gear = !withoutGearRenderer || (!LocalSeatedOrInBed() && LocalWearsGear());
         if ((show != modelShown || gear != gearOn) && modelRenderers != null)
         {
             modelShown = show;

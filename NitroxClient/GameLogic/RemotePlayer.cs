@@ -81,6 +81,9 @@ public class RemotePlayer : INitroxPlayer
     /// <summary>True from the moment the player sits down on a bench or chair until he starts to stand up (<see cref="SetSeated" />).</summary>
     public bool IsSeated { get; private set; }
 
+    /// <summary>What he has equipped, as the last equipment update said (a custom model shows its version with gear only when this holds diving gear).</summary>
+    public IReadOnlyList<TechType> WornEquipment => wornEquipment;
+
     /// <summary>Seconds after the sit-down packet until the seated body is pinned: the sit-down cinematic has brought it onto the seat by then, on a slow connection too.</summary>
     private const float SEAT_SETTLE_TIME = 2.5f;
 
@@ -714,11 +717,11 @@ public class RemotePlayer : INitroxPlayer
         wornEquipment = equippedItems;
         // A sleeper, and a player sitting on a bench or chair, is drawn without his diving gear (tank, fins, rebreather, suits): the plain diver's body
         PlayerModelManager.UpdateEquipmentVisibility(equipmentVisibilityHandlers, BedRoot || IsSeated ? new List<TechType>() : equippedItems);
-        // a custom model shows its version without gear in the same states, whatever he carries
+        // a custom model shows its version with gear when he stands and has any diving gear on, the one without gear otherwise
         CustomPlayerModel custom = CustomPlayerModels.Of(this);
         if (custom)
         {
-            custom.SetGear(!(BedRoot || IsSeated));
+            custom.SetGear(CustomPlayerModel.ShowsGear(BedRoot || IsSeated, equippedItems));
         }
     }
 

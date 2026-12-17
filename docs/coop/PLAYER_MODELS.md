@@ -98,7 +98,7 @@ A model works without a profile. The profile is a small JSON file next to the mo
 | `scale.source` | How the model is sized against the diver: `hips` (the feet stand on the floor) or `head`. | `hips` |
 | `scale.factor` | An explicit size factor (0.2 to 5), instead of working it out. | none |
 | `eyeHeight` | The height of the model's eyes above its feet, in the model's own units (0.3 to 3). With `scale.source` set to `head`, the eyes then land at the diver's camera. | the head bone |
-| `withoutGear` | The id of a second model shown instead of this one while the player sits on a bench or chair or lies in a bed: the same character without its diving gear (see "Gear and no gear"). | none |
+| `withoutGear` | The id of a second model shown instead of this one while the player sits on a bench or chair, lies in a bed or has no diving gear on: the same character without its gear (see "Gear and no gear"). | none |
 | `posture` | `diver`: the spine and the neck point where the diver's do. `model`: they keep the model's own posture and move as the diver's move. Use `model` when the model stands straighter than the diver and its head leans forward in the game. | `diver` |
 | `bones.prefix`, `bones.map` | How the rig names its bones: the prefix in front of the Mixamo names (`mixamorig:`), and names it spells its own way, for example `{ "RightHandIndex1": "R_Pointer_01" }`. | `mixamorig:` |
 | `emotes.shared`, `emotes.source` | Whether the model plays the emotes of another installed model, and which one (see Emotes). | `shared` true, but no source |
@@ -110,7 +110,7 @@ A model works without a profile. The profile is a small JSON file next to the mo
 
 ## Gear and no gear
 
-A model can come in two versions: one with diving gear (a mask, fins, gloves) that is shown standing and swimming, and one without that is shown while the player sits on a bench or chair or lies in a bed, the way the normal diver takes his gear off. The state follows sitting and beds only, not what the player really carries.
+A model can come in two versions: one with diving gear (a mask, a tank, fins, gloves) and one without. The version with gear is shown while the player stands and has any diving gear on (anything in the head, body, gloves, feet or tank slot; chips do not count). The version without is shown while he sits on a bench or chair, lies in a bed, or has no diving gear on. There are only these two looks: which pieces of gear he has on does not change the model.
 
 1. Make both files from **the same rig**: both need the same skeleton (the same bone names). Two separate runs through Mixamo's auto-rigger place the joints a little differently, so rig one file that holds every part and split it into the two versions afterwards.
 2. Put both in the models folder, for example `player-robin_gear.glb` and `player-robin.glb`.

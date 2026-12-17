@@ -82,6 +82,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Vector3[] trimBoneScales = Array.Empty<Vector3>();
     private float[] trimFactors = Array.Empty<float>();
     private Vector3 firstPersonOffset;
+    private float gearLift;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -535,6 +536,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         trimBoneScales = trimmedScales.ToArray();
         trimFactors = factors.ToArray();
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
+        gearLift = profile.GearLift;
     }
 
     /// <summary>
@@ -925,6 +927,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
                 rootPosition = Vector3.Lerp(rootPosition, emotePosition, emoteBlend);
                 rootRotation = Quaternion.Slerp(rootRotation, emoteRotation, emoteBlend);
             }
+        }
+        if (gearLift != 0f && gearOn)
+        {
+            // the profile raises the model while it wears its gear (fins below the soles)
+            rootPosition += rootRotation * new Vector3(0f, gearLift, 0f);
         }
         rootTransform.SetPositionAndRotation(rootPosition, rootRotation);
         if (emote != null && emoteBlend >= 1f)

@@ -56,6 +56,9 @@ public sealed class PlayerModelProfile
     /// </summary>
     public string? WithoutGear { get; private set; }
 
+    /// <summary>How many metres the model is raised while it shows with its gear (fins that reach below the soles would sink into the floor); 0 by default, -0.2 to 0.2.</summary>
+    public float GearLift { get; private set; }
+
     /// <summary>How the rig names its bones (the Mixamo names with the exporter's prefix unless the profile says otherwise).</summary>
     public PlayerModelBoneNames BoneNames { get; private set; } = PlayerModelBoneNames.Mixamo;
 
@@ -149,6 +152,7 @@ public sealed class PlayerModelProfile
             profile.ScaleFactor = InRange(ReadFloat(scale, "factor", "scale.", found), "scale.factor", 0.2f, 5f, found);
         }
         profile.EyeHeight = InRange(ReadFloat(root, "eyeHeight", "", found), "eyeHeight", 0.3f, 3f, found);
+        profile.GearLift = InRange(ReadFloat(root, "gearLift", "", found), "gearLift", -0.2f, 0.2f, found) ?? 0f;
         string? withoutGear = ReadString(root, "withoutGear", "", found, PlayerModelRules.MAX_ID_LENGTH);
         if (withoutGear != null)
         {

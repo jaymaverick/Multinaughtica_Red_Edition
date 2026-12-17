@@ -99,6 +99,7 @@ A model works without a profile. The profile is a small JSON file next to the mo
 | `scale.source` | How the model is sized against the diver: `hips` (the feet stand on the floor) or `head`. | `hips` |
 | `scale.factor` | An explicit size factor (0.2 to 5), instead of working it out. | none |
 | `eyeHeight` | The height of the model's eyes above its feet, in the model's own units (0.3 to 3). With `scale.source` set to `head`, the eyes then land at the diver's camera. | the head bone |
+| `gearLift` | How many metres the model is raised while its gear version shows, for fins that reach below the soles and sink into the floor (0.02 to 0.05 is usually enough). From -0.2 to 0.2. | 0 |
 | `withoutGear` | The id of a second model shown instead of this one while the player sits on a bench or chair, lies in a bed or has no diving gear on: the same character without its gear (see "Gear and no gear"). | none |
 | `posture` | `diver`: the spine and the neck point where the diver's do. `model`: they keep the model's own posture and move as the diver's move. Use `model` when the model stands straighter than the diver and its head leans forward in the game. | `diver` |
 | `bones.prefix`, `bones.map` | How the rig names its bones: the prefix in front of the Mixamo names (`mixamorig:`), and names it spells its own way, for example `{ "RightHandIndex1": "R_Pointer_01" }`. | `mixamorig:` |

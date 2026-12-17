@@ -110,6 +110,16 @@ public class PlayerModelProfileTest
     }
 
     [TestMethod]
+    public void TheGearLiftIsAFewCentimetresAtMost()
+    {
+        PlayerModelProfile.Default.GearLift.Should().Be(0f);
+        PlayerModelProfile.Parse("""{ "gearLift": 0.03 }""", out IReadOnlyList<string> none).GearLift.Should().BeApproximately(0.03f, 1e-6f);
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "gearLift": 1.5 }""", out IReadOnlyList<string> problems).GearLift.Should().Be(0f);
+        problems.Should().ContainSingle(problem => problem.Contains("gearLift"));
+    }
+
+    [TestMethod]
     public void ThePostureIsTheModelsOrTheDivers()
     {
         PlayerModelProfile.Parse("""{ "posture": "model" }""", out IReadOnlyList<string> none).OwnPosture.Should().BeTrue();

@@ -98,6 +98,7 @@ A model works without a profile. The profile is a small JSON file next to the mo
 | `scale.source` | How the model is sized against the diver: `hips` (the feet stand on the floor) or `head`. | `hips` |
 | `scale.factor` | An explicit size factor (0.2 to 5), instead of working it out. | none |
 | `eyeHeight` | The height of the model's eyes above its feet, in the model's own units (0.3 to 3). With `scale.source` set to `head`, the eyes then land at the diver's camera. | the head bone |
+| `posture` | `diver`: the spine and the neck point where the diver's do. `model`: they keep the model's own posture and move as the diver's move. Use `model` when the model stands straighter than the diver and its head leans forward in the game. | `diver` |
 | `bones.prefix`, `bones.map` | How the rig names its bones: the prefix in front of the Mixamo names (`mixamorig:`), and names it spells its own way, for example `{ "RightHandIndex1": "R_Pointer_01" }`. | `mixamorig:` |
 | `emotes.shared`, `emotes.source` | Whether the model plays the emotes of another installed model, and which one (see Emotes). | `shared` true, but no source |
 | `firstPerson.hiddenBones` | Bones that are not drawn when you look through the model's eyes. | `["Head"]` |
@@ -111,6 +112,7 @@ A model works without a profile. The profile is a small JSON file next to the mo
 The game works out most things from the skeleton itself, so try the model with no profile first, and change one thing at a time.
 
 - **Size.** If the model stands much taller or smaller than the other divers, set `scale.factor`, or `scale.source` to `head` (with `eyeHeight`).
+- **Posture.** If the model's head and neck lean forward in the game although it stands straight in Blender, set `"posture": "model"`: the spine and the neck then keep the model's own shape instead of taking the diver's.
 - **First person.** If a collar, a hat or a shoulder pad fills your view when you look down, add the bone to `firstPerson.hiddenBones`, shrink it with `firstPerson.trims`, or move the whole model back a little with `firstPerson.offset` (a negative third number).
 - **Hands.** In first person the model's hands are placed on the grips of your tool, the PDA and the Cyclops wheel. A model with short arms is stretched at the elbow and wrist up to `hands.maxStretch` (1.2 by default) and then falls short of the farthest grips. `hands.pdaPullBack` pulls the left glove toward the camera if it comes through the PDA; `hands.anchor` moves the grip against the knuckles; `hands.rollTrim` turns the palm; `hands.thumbs` set to false switches the thumbs off if they look wrong.
 - **Measuring.** A Debug build of this project (built from source) has console commands that print how a model was sized, how many bones were matched and how much the arms are stretched, and that write the `measured` block into the profile. The released zip is a Release build and has none of them: edit the profile by hand and restart the game to try a value.

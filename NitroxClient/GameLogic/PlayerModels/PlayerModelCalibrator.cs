@@ -27,7 +27,7 @@ internal static class PlayerModelCalibrator
         Transform attach = view.Find(NitroxClient.GameLogic.PlayerLogic.PlayerModel.PlayerEquipmentConstants.ITEM_ATTACH_POINT_GAME_OBJECT_NAME);
         System.Numerics.Vector3 attachPosition = attach ? new System.Numerics.Vector3(attach.localPosition.x, attach.localPosition.y, attach.localPosition.z) : System.Numerics.Vector3.Zero;
         System.Numerics.Quaternion attachRotation = attach ? new System.Numerics.Quaternion(attach.localRotation.x, attach.localRotation.y, attach.localRotation.z, attach.localRotation.w) : System.Numerics.Quaternion.Identity;
-        PlayerModelCalibration calibration = PlayerModelRig.Calibrate(model.Rest, bind, attachPosition, attachRotation, profile.ScaleSource ?? CustomPlayerModels.ScaleSource, profile.BoneNames, profile.ScaleFactor, profile.EyeHeight);
+        PlayerModelCalibration calibration = PlayerModelRig.Calibrate(model.Rest, bind, attachPosition, attachRotation, profile.ScaleSource ?? CustomPlayerModels.ScaleSource, profile.BoneNames, profile.ScaleFactor, profile.EyeHeight, profile.OwnPosture);
 
         lines.Add($"model '{model.Id}' ({profile.DisplayNameOr(model.Id)}): {model.Glb.SkinJoints.Length} bones, {model.Glb.VertexCount} vertices, {model.Height:F2} m tall, profile {(profile == PlayerModelProfile.Default ? "none" : "read")}");
         string sizedBy = profile.ScaleFactor.HasValue ? "the factor of its profile" : profile.ScaleSource == PlayerModelScaleSource.Head ? "the head (its profile says so)" : "the hips";

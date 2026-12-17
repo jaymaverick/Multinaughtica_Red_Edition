@@ -57,8 +57,10 @@ public readonly struct PlayerModelBind
 /// </summary>
 public sealed class PlayerModelBoneConstant
 {
-    public PlayerModelBoneConstant(int mixamoNode, string mixamo, string vanilla, Quaternion k, float fixDegrees, int mixamoAimNode, string? vanillaAim, Vector3 localAim, bool followsSegment)
+    public PlayerModelBoneConstant(int mixamoNode, string mixamo, string vanilla, Quaternion k, float fixDegrees, int mixamoAimNode, string? vanillaAim, Vector3 localAim, bool followsSegment,
+                                   Vector3 aimInVanillaAim = default)
     {
+        AimInVanillaAim = aimInVanillaAim;
         MixamoNode = mixamoNode;
         Mixamo = mixamo;
         Vanilla = vanilla;
@@ -89,6 +91,13 @@ public sealed class PlayerModelBoneConstant
 
     /// <summary>Whether the bone is turned on from the copied rotation until its stretch to the aim bone points where the vanilla stretch points (see <see cref="PlayerModelBonePair.FollowsSegment" />).</summary>
     public bool FollowsSegment { get; }
+
+    /// <summary>
+    /// For a bone that <see cref="FollowsSegment" /> with the model's own posture (<see cref="PlayerModelProfile.OwnPosture" />): where its stretch points at rest, in the frame of the vanilla aim bone at bind
+    /// (the bone that turns the vanilla stretch). Every frame the stretch is turned to <c>vanillaAim.rotation * AimInVanillaAim</c>: the model's own rest direction, moved as the diver's stretch moves. Zero when
+    /// the stretch simply points where the diver's does.
+    /// </summary>
+    public Vector3 AimInVanillaAim { get; }
 
     /// <summary>The angle of Qfix: how far the model's rest pose is from the vanilla one at this bone (for the log, and for the test that notices a bone mapped to the wrong side).</summary>
     public float FixDegrees { get; }
@@ -339,9 +348,9 @@ public static class PlayerModelRig
     /// right hand, which is a fixed child of it. A pair whose bones are not found is left out and named in <see cref="PlayerModelCalibration.Missing" />.
     /// </summary>
     public static PlayerModelCalibration Calibrate(GlbModel glb, IReadOnlyDictionary<string, PlayerModelBind> vanillaBind, Vector3 vanillaAttachPosition, Quaternion vanillaAttachRotation,
-                                                   PlayerModelScaleSource scaleSource = PlayerModelScaleSource.Hips)
+                                                   PlayerModelScaleSource scaleSource = PlayerModelScaleSource.Hips, bool ownPosture = false)
     {
-        return Calibrate(PlayerModelRest.FromGlb(glb), vanillaBind, vanillaAttachPosition, vanillaAttachRotation, scaleSource);
+        return Calibrate(PlayerModelRest.FromGlb(glb), vanillaBind, vanillaAttachPosition, vanillaAttachRotation, scaleSource, ownPosture: ownPosture);
     }
 
     /// <summary>
@@ -350,7 +359,8 @@ public static class PlayerModelRig
     /// (the head factor then puts them where the diver's camera is).
     /// </summary>
     public static PlayerModelCalibration Calibrate(PlayerModelRest rest, IReadOnlyDictionary<string, PlayerModelBind> vanillaBind, Vector3 vanillaAttachPosition, Quaternion vanillaAttachRotation,
-                                                   PlayerModelScaleSource scaleSource = PlayerModelScaleSource.Hips, PlayerModelBoneNames? boneNames = null, float? scaleOverride = null, float? eyeHeight = null)
+                                                   PlayerModelScaleSource scaleSource = PlayerModelScaleSource.Hips, PlayerModelBoneNames? boneNames = null, float? scaleOverride = null, float? eyeHeight = null,
+                                                   bool ownPosture = false)
     {
         boneNames ??= PlayerModelBoneNames.Mixamo;
         List<PlayerModelBoneConstant> bones = [];
@@ -396,7 +406,15 @@ public static class PlayerModelRig
                 }
             }
             bool followsSegment = pair.FollowsSegment && aimIndex >= 0 && localAim != Vector3.Zero && vanillaBind.ContainsKey(pair.VanillaAim!);
-            bones.Add(new PlayerModelBoneConstant(node, pair.Mixamo, pair.Vanilla, Constant(bind.Rotation, rest.Rotation(node), fix), AngleDegrees(fix), aimIndex, aimIndex >= 0 ? pair.VanillaAim : null, localAim, followsSegment));
+            Vector3 aimInVanillaAim = Vector3.Zero;
+            if (followsSegment && ownPosture)
+            {
+                // the model's rest direction of the stretch, held in the frame of the vanilla bone that turns the vanilla stretch: at bind it gives the model's own direction back
+                Vector3 restDirection = Vector3.Normalize(rest.Position(aimIndex) - rest.Position(node));
+                aimInVanillaAim = Vector3.Transform(restDirection, Quaternion.Inverse(vanillaBind[pair.VanillaAim!].Rotation));
+            }
+            bones.Add(new PlayerModelBoneConstant(node, pair.Mixamo, pair.Vanilla, Constant(bind.Rotation, rest.Rotation(node), fix), AngleDegrees(fix), aimIndex, aimIndex >= 0 ? pair.VanillaAim : null, localAim,
+                                                  followsSegment, aimInVanillaAim));
         }
 
         int hipsNode = rest.Find(boneNames, HIPS);

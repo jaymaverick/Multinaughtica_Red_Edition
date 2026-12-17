@@ -304,6 +304,32 @@ public class PlayerModelRigTest
     }
 
     [TestMethod]
+    public void TheModelsOwnPostureKeepsItsRestStretchesAtTheVanillaBindPose()
+    {
+        GlbModel model = RealModel();
+        (Vector3 attachPosition, Quaternion attachRotation) = VanillaAttach();
+        Dictionary<string, PlayerModelBind> bind = VanillaBind();
+        (Vector3[] restPosition, _) = PlayerModelRig.MixamoRest(model);
+
+        PlayerModelCalibration diver = PlayerModelRig.Calibrate(model, bind, attachPosition, attachRotation);
+        PlayerModelCalibration own = PlayerModelRig.Calibrate(model, bind, attachPosition, attachRotation, ownPosture: true);
+
+        diver.Bones.Should().OnlyContain(bone => bone.AimInVanillaAim == Vector3.Zero, "by default the stretch points where the diver's does");
+        own.Bones.Where(bone => bone.AimInVanillaAim != Vector3.Zero).Select(bone => bone.Mixamo).Should().Equal("Hips", "Spine", "Spine1", "Spine2", "Neck");
+        foreach (PlayerModelBoneConstant bone in own.Bones.Where(bone => bone.FollowsSegment))
+        {
+            // at the vanilla bind pose the wanted direction (what CustomPlayerModel.Pose aims the stretch at) is the model's own rest direction, not the diver's
+            Vector3 wanted = Vector3.Transform(bone.AimInVanillaAim, bind[bone.VanillaAim!].Rotation);
+            Vector3 restDirection = Vector3.Normalize(restPosition[bone.MixamoAimNode] - restPosition[bone.MixamoNode]);
+            Vector3 diverDirection = Vector3.Normalize(bind[bone.VanillaAim!].Position - bind[bone.Vanilla].Position);
+            Console.WriteLine($"  {bone.Mixamo,-8} model rest vs diver bind: {AngleBetween(restDirection, diverDirection):F1} deg");
+            AssertSameDirection(wanted, restDirection);
+        }
+    }
+
+    private static float AngleBetween(Vector3 a, Vector3 b) => MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1f, 1f)) * 180f / MathF.PI;
+
+    [TestMethod]
     public void ABentSpineKeepsItsStretchesWhereTheVanillaOnesPointWithTheAimCorrection()
     {
         // the model's bone turned on from the copied rotation until its stretch points where the wanted direction points (what CustomPlayerModel.Pose does for the spine)

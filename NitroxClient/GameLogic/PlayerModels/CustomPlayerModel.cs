@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Nitrox.Model.Core;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.PlayerModels;
 using UnityEngine;
 
@@ -56,6 +57,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Transform vanillaAttach;
     private Transform modelAttach;
     private SkinnedMeshRenderer modelRenderer;
+    // the model without its diving gear (the profile's withoutGear), on the same skeleton: drawn instead of modelRenderer while the player sits or lies in a bed
+    private SkinnedMeshRenderer withoutGearRenderer;
+    private bool gearOn = true;
+    private LocalPlayer localPlayer;
+    private SleepManager sleepManager;
     private bool restored;
     private LoadedPlayerModel loaded;
     private Transform[] nodes;
@@ -76,6 +82,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Vector3[] trimBoneScales = Array.Empty<Vector3>();
     private float[] trimFactors = Array.Empty<float>();
     private Vector3 firstPersonOffset;
+    private float gearLift;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -333,7 +340,159 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         summary.Append($", {worn.handsNote}, profile {(profile == PlayerModelProfile.Default ? "none" : $"'{profile.DisplayNameOr(model.Id)}'")}");
         worn.Summary = summary.ToString();
+        worn.RequestWithoutGear(suit);
         return worn;
+    }
+
+    /// <summary>Whether the copy shows the model with its gear (standing, swimming) or the one without (sitting, in a bed); false only once a model without gear is put on the same skeleton.</summary>
+    public bool ShowsWithoutGear => withoutGearRenderer && !gearOn;
+
+    /// <summary>
+    /// Loads the model that the profile names for the states without gear (in steps, so nothing hitches) and puts its mesh on this copy's skeleton. Until it is there, and when it cannot be, the model with gear is
+    /// shown in every state.
+    /// </summary>
+    private void RequestWithoutGear(Material suit)
+    {
+        string id = loaded.Profile.WithoutGear;
+        if (id == null || id == modelId)
+        {
+            return;
+        }
+        if (!PlayerModelLibrary.TryGetPath(id, out _))
+        {
+            Log.Warn($"[PlayerModels] the profile of '{modelId}' names '{id}' for the states without gear and this game has no file of that name: '{modelId}' is shown in every state");
+            return;
+        }
+        PlayerModelLibrary.LoadAsync(id, withoutGear =>
+        {
+            if (!this || withoutGear == null)
+            {
+                return;
+            }
+            try
+            {
+                AttachWithoutGear(withoutGear, suit);
+            }
+            catch (Exception exception)
+            {
+                Log.Error(exception, $"[PlayerModels] '{id}' could not be put on the skeleton of '{modelId}': '{modelId}' is shown in every state");
+            }
+        });
+    }
+
+    private void AttachWithoutGear(LoadedPlayerModel withoutGear, Material suit)
+    {
+        Dictionary<string, Transform> byName = new();
+        foreach (Transform node in nodes)
+        {
+            if (node && !byName.ContainsKey(node.name))
+            {
+                byName[node.name] = node;
+            }
+        }
+        GlbModel glb = withoutGear.Glb;
+        Transform[] bones = new Transform[glb.SkinJoints.Length];
+        for (int i = 0; i < bones.Length; i++)
+        {
+            string name = glb.Nodes[glb.SkinJoints[i]].Name;
+            if (!byName.TryGetValue(name, out bones[i]))
+            {
+                Log.Warn($"[PlayerModels] '{withoutGear.Id}' has the bone '{name}' that '{modelId}' lacks: they need the same skeleton, '{modelId}' is shown in every state");
+                return;
+            }
+        }
+        if (!suit)
+        {
+            suit = PlayerModelBuilder.SuitMaterial();
+        }
+        GameObject host = new($"WithoutGear_{withoutGear.Id}");
+        host.transform.SetParent(modelRenderer ? modelRenderer.transform : transform, false);
+        withoutGearRenderer = PlayerModelBuilder.AddSkin(host, withoutGear, bones, suit);
+        SkyApplier applier = host.AddComponent<SkyApplier>();
+        applier.anchorSky = Skies.Auto;
+        applier.emissiveFromPower = false;
+        applier.dynamic = true;
+        applier.renderers = [withoutGearRenderer];
+        modelRenderers = modelRenderers == null ? [withoutGearRenderer] : modelRenderers.Append(withoutGearRenderer).ToArray();
+        if (owner != null)
+        {
+            gearOn = ShowsGear(owner.BedRoot || owner.IsSeated, owner.WornEquipment);
+        }
+        ShowGearState();
+        Log.Info($"[PlayerModels] '{withoutGear.Id}' is shown instead of '{modelId}' on {(owner != null ? owner.PlayerName : "this player")} while sitting, in a bed or without diving gear");
+    }
+
+    /// <summary>The model with gear (true: standing, with any diving gear on) or the one without (false: sitting, in a bed, or no gear on) is shown.</summary>
+    public void SetGear(bool on)
+    {
+        if (gearOn == on)
+        {
+            return;
+        }
+        gearOn = on;
+        ShowGearState();
+    }
+
+    private void ShowGearState()
+    {
+        if (!withoutGearRenderer)
+        {
+            return;
+        }
+        bool visible = !isLocal || modelShown;
+        if (modelRenderer)
+        {
+            modelRenderer.enabled = visible && gearOn;
+        }
+        withoutGearRenderer.enabled = visible && !gearOn;
+    }
+
+    /// <summary>The equipment slots of diving gear: what a player has on in one of them shows the model with gear (the chips do not count).</summary>
+    private static readonly string[] gearSlots = ["Head", "Body", "Gloves", "Foots", "Tank"];
+
+    /// <summary>Whether this item is diving gear (a mask or helmet, a suit, gloves, fins, a tank), not a chip.</summary>
+    public static bool IsGear(TechType techType)
+    {
+        return TechData.GetEquipmentType(techType) is EquipmentType.Head or EquipmentType.Body or EquipmentType.Gloves or EquipmentType.Foots or EquipmentType.Tank;
+    }
+
+    /// <summary>Whether the model with gear is shown: the player stands (not on a seat, not in a bed) and has any diving gear on.</summary>
+    public static bool ShowsGear(bool seatedOrInBed, IEnumerable<TechType> equipped)
+    {
+        return !seatedOrInBed && equipped != null && equipped.Any(IsGear);
+    }
+
+    /// <summary>Whether the local player has any diving gear on now.</summary>
+    private static bool LocalWearsGear()
+    {
+        Equipment equipment = Inventory.main ? Inventory.main.equipment : null;
+        if (equipment == null)
+        {
+            return false;
+        }
+        foreach (string slot in gearSlots)
+        {
+            if (equipment.GetTechTypeInSlot(slot) != TechType.None)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Whether the local player sits on a bench or chair or lies in a bed now.</summary>
+    private bool LocalSeatedOrInBed()
+    {
+        try
+        {
+            localPlayer ??= NitroxServiceLocator.LocateService<LocalPlayer>();
+            sleepManager ??= NitroxServiceLocator.LocateService<SleepManager>();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        return (localPlayer != null && localPlayer.IsSeated) || (sleepManager != null && sleepManager.IsLocalPlayerInBed);
     }
 
     /// <summary>
@@ -377,6 +536,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         trimBoneScales = trimmedScales.ToArray();
         trimFactors = factors.ToArray();
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
+        gearLift = profile.GearLift;
     }
 
     /// <summary>
@@ -635,13 +795,24 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
     }
 
+    /// <summary>The copies of the game's material that <see cref="PlayerModelBuilder.AddSkin" /> made for the renderer (one for each material of the model).</summary>
+    private static void DestroyMaterials(SkinnedMeshRenderer renderer)
+    {
+        if (!renderer)
+        {
+            return;
+        }
+        foreach (Material material in renderer.sharedMaterials.Where(material => material).Distinct())
+        {
+            Destroy(material);
+        }
+    }
+
     private void OnDestroy()
     {
         RestoreVanillaBody();
-        if (modelRenderer && modelRenderer.sharedMaterial)
-        {
-            Destroy(modelRenderer.sharedMaterial);
-        }
+        DestroyMaterials(modelRenderer);
+        DestroyMaterials(withoutGearRenderer);
         CustomPlayerModels.Forget(this);
     }
 
@@ -681,9 +852,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
             }
         }
         bool show = FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
-        if (show != modelShown && modelRenderers != null)
+        bool gear = !withoutGearRenderer || (!LocalSeatedOrInBed() && LocalWearsGear());
+        if ((show != modelShown || gear != gearOn) && modelRenderers != null)
         {
             modelShown = show;
+            gearOn = gear;
             foreach (SkinnedMeshRenderer modelMesh in modelRenderers)
             {
                 if (modelMesh)
@@ -691,6 +864,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
                     modelMesh.enabled = show;
                 }
             }
+            ShowGearState();
         }
         float hiddenScale = FirstPersonModelRules.HeadScale(headHidden);
         for (int i = 0; i < hiddenBones.Length; i++)
@@ -753,6 +927,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
                 rootPosition = Vector3.Lerp(rootPosition, emotePosition, emoteBlend);
                 rootRotation = Quaternion.Slerp(rootRotation, emoteRotation, emoteBlend);
             }
+        }
+        if (gearLift != 0f && gearOn)
+        {
+            // the profile raises the model while it wears its gear (fins below the soles)
+            rootPosition += rootRotation * new Vector3(0f, gearLift, 0f);
         }
         rootTransform.SetPositionAndRotation(rootPosition, rootRotation);
         if (emote != null && emoteBlend >= 1f)

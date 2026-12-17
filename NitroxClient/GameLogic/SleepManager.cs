@@ -37,6 +37,9 @@ public class SleepManager(IPacketSender packetSender, PlayerManager playerManage
     [MemberNotNullWhen(true, nameof(currentBed))]
     private bool IsInBed => currentBed != null;
 
+    /// <summary>Whether the local player lies in a bed (a custom player model shows its version without gear then).</summary>
+    public bool IsLocalPlayerInBed => currentBed != null;
+
     public bool CanExitBed => IsInBed && !isSleepInProgress;
 
     /// <summary>

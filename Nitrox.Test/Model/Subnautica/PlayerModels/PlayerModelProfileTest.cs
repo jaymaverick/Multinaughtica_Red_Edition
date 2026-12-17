@@ -38,6 +38,7 @@ public class PlayerModelProfileTest
             profile.ScaleFactor.Should().BeNull();
             profile.EyeHeight.Should().BeNull();
             profile.OwnPosture.Should().BeFalse("the diver's posture is the default");
+            profile.WithoutGear.Should().BeNull();
             profile.SharedEmotes.Should().BeFalse("no model ships, so nothing is shared unless a profile names a source");
             profile.EmoteSource.Should().Be(PlayerModelProfile.DEFAULT_EMOTE_SOURCE);
             profile.HiddenBones.Should().Equal("Head");
@@ -97,6 +98,25 @@ public class PlayerModelProfileTest
         problems.Should().ContainSingle().Which.Should().Contain("not JSON");
         profile.DisplayName.Should().BeNull();
         profile.SharedEmotes.Should().BeFalse("no source is named");
+    }
+
+    [TestMethod]
+    public void TheModelWithoutGearIsNamedByItsId()
+    {
+        PlayerModelProfile.Parse("""{ "withoutGear": "player-robin" }""", out IReadOnlyList<string> none).WithoutGear.Should().Be("player-robin");
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "withoutGear": "../robin.glb" }""", out IReadOnlyList<string> problems).WithoutGear.Should().BeNull();
+        problems.Should().ContainSingle(problem => problem.Contains("withoutGear"));
+    }
+
+    [TestMethod]
+    public void TheGearLiftIsAFewCentimetresAtMost()
+    {
+        PlayerModelProfile.Default.GearLift.Should().Be(0f);
+        PlayerModelProfile.Parse("""{ "gearLift": 0.03 }""", out IReadOnlyList<string> none).GearLift.Should().BeApproximately(0.03f, 1e-6f);
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "gearLift": 1.5 }""", out IReadOnlyList<string> problems).GearLift.Should().Be(0f);
+        problems.Should().ContainSingle(problem => problem.Contains("gearLift"));
     }
 
     [TestMethod]

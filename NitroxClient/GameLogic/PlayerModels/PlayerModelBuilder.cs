@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -22,22 +23,38 @@ public enum NormalMapEncoding
     Rgb
 }
 
+/// <summary>The textures of one material of a model (<see cref="GlbModel.Materials" />); each one is null when the material has none. Two materials that use the same image share its texture.</summary>
+public sealed class PlayerModelTextures
+{
+    public PlayerModelTextures(Texture2D baseColor, Texture2D normal, Texture2D metallicRoughness)
+    {
+        BaseColor = baseColor;
+        Normal = normal;
+        MetallicRoughness = metallicRoughness;
+    }
+
+    public Texture2D BaseColor { get; }
+
+    public Texture2D Normal { get; }
+
+    public Texture2D MetallicRoughness { get; }
+}
+
 /// <summary>
-/// A model that was read from its file and turned into what the game needs (docs/coop/PLAYER_MODELS.md): the mesh in the game's space with its bone weights and bind poses, the three textures, and the model
+/// A model that was read from its file and turned into what the game needs (docs/coop/PLAYER_MODELS.md): the mesh in the game's space with its bone weights and bind poses (one sub-mesh for each
+/// material), the textures of each material, and the model
 /// as it was read. One per id, shared by every copy that is put in the world (<see cref="PlayerModelBuilder.Instantiate" />).
 /// </summary>
 public sealed class LoadedPlayerModel
 {
-    public LoadedPlayerModel(string id, string path, long fileBytes, GlbModel glb, Mesh mesh, Texture2D baseColor, Texture2D normal, Texture2D metallicRoughness, NormalMapEncoding encoding)
+    public LoadedPlayerModel(string id, string path, long fileBytes, GlbModel glb, Mesh mesh, PlayerModelTextures[] materials, NormalMapEncoding encoding)
     {
         Id = id;
         Path = path;
         FileBytes = fileBytes;
         Glb = glb;
         Mesh = mesh;
-        BaseColor = baseColor;
-        Normal = normal;
-        MetallicRoughness = metallicRoughness;
+        Materials = materials;
         Encoding = encoding;
     }
 
@@ -52,11 +69,15 @@ public sealed class LoadedPlayerModel
 
     public Mesh Mesh { get; }
 
-    public Texture2D BaseColor { get; }
+    /// <summary>The textures of each material, in the order of <see cref="GlbModel.Materials" />: <see cref="Mesh" /> has one sub-mesh for each entry of <see cref="GlbModel.SubMeshes" />, drawn with its material.</summary>
+    public PlayerModelTextures[] Materials { get; }
 
-    public Texture2D Normal { get; }
+    /// <summary>The textures of the first material.</summary>
+    public Texture2D BaseColor => Materials[0].BaseColor;
 
-    public Texture2D MetallicRoughness { get; }
+    public Texture2D Normal => Materials[0].Normal;
+
+    public Texture2D MetallicRoughness => Materials[0].MetallicRoughness;
 
     public NormalMapEncoding Encoding { get; }
 
@@ -129,12 +150,13 @@ public sealed class LoadedPlayerModel
 
     public void Destroy()
     {
-        foreach (Object asset in new Object[] { Mesh, BaseColor, Normal, MetallicRoughness })
+        if (Mesh)
         {
-            if (asset)
-            {
-                Object.Destroy(asset);
-            }
+            Object.Destroy(Mesh);
+        }
+        foreach (Texture2D texture in Materials.SelectMany(set => new[] { set.BaseColor, set.Normal, set.MetallicRoughness }).Where(texture => texture).Distinct())
+        {
+            Object.Destroy(texture);
         }
     }
 }
@@ -164,20 +186,77 @@ public static class PlayerModelBuilder
         GlbModel glb = GlbModel.Read(GlbDocument.Load(path));
         Mesh mesh = BuildMesh(id, glb);
         NormalMapEncoding encoding = DefaultEncoding;
-        Texture2D baseColor = glb.BaseColorImage >= 0 ? Decode(glb.Document.ReadImage(glb.BaseColorImage), $"{id}_color", false) : null;
-        Texture2D normal = glb.NormalImage >= 0 ? Decode(glb.Document.ReadImage(glb.NormalImage), $"{id}_normal", true) : null;
-        Texture2D metallicRoughness = glb.MetallicRoughnessImage >= 0 ? Decode(glb.Document.ReadImage(glb.MetallicRoughnessImage), $"{id}_metallic_roughness", true) : null;
-        if (normal && encoding == NormalMapEncoding.Dxt5nm)
+        Dictionary<ImageUse, Texture2D> decoded = new();
+        foreach (ImageUse use in ImageUses(glb))
         {
-            ConvertToDxt5nm(normal);
+            Texture2D texture = Decode(glb.Document.ReadImage(use.Image), TextureName(id, glb, use), use.Kind != TextureKind.Color);
+            if (texture && use.Kind == TextureKind.Normal && encoding == NormalMapEncoding.Dxt5nm)
+            {
+                ConvertToDxt5nm(texture);
+            }
+            Compress(texture);
+            decoded[use] = texture;
         }
-        Compress(baseColor);
-        Compress(normal);
-        Compress(metallicRoughness);
-        string textures = $"{Describe(baseColor)} {Describe(normal)} {Describe(metallicRoughness)}";
+        PlayerModelTextures[] materials = TexturesOfMaterials(glb, decoded);
         float height = glb.BoundsMax[1] - glb.BoundsMin[1];
-        Log.Info($"[PlayerModels] loaded '{id}': {glb.VertexCount} vertices, {glb.TriangleCount} triangles, {glb.SkinJoints.Length} bones, {glb.Clips.Count} clips, height {height:0.00} m, textures {textures}, normal map {encoding}");
-        return new LoadedPlayerModel(id, path, fileBytes, glb, mesh, baseColor, normal, metallicRoughness, encoding);
+        Log.Info($"[PlayerModels] loaded '{id}': {glb.VertexCount} vertices, {glb.TriangleCount} triangles, {glb.SubMeshes.Count} parts with {glb.Materials.Count} materials, {glb.SkinJoints.Length} bones, {glb.Clips.Count} clips, height {height:0.00} m, textures {DescribeAll(decoded.Values)}, normal map {encoding}");
+        return new LoadedPlayerModel(id, path, fileBytes, glb, mesh, materials, encoding);
+    }
+
+    private enum TextureKind
+    {
+        Color,
+        Normal,
+        MetallicRoughness
+    }
+
+    /// <summary>One image of the file in one role: the same image used as a colour map by two materials is decoded once.</summary>
+    private readonly record struct ImageUse(int Image, TextureKind Kind);
+
+    /// <summary>Every image that the materials use, each role once, in the order of the materials.</summary>
+    private static List<ImageUse> ImageUses(GlbModel glb)
+    {
+        List<ImageUse> uses = [];
+        foreach (GlbMaterial material in glb.Materials)
+        {
+            foreach (ImageUse use in new[] { new ImageUse(material.BaseColorImage, TextureKind.Color), new ImageUse(material.NormalImage, TextureKind.Normal), new ImageUse(material.MetallicRoughnessImage, TextureKind.MetallicRoughness) })
+            {
+                if (use.Image >= 0 && !uses.Contains(use))
+                {
+                    uses.Add(use);
+                }
+            }
+        }
+        return uses;
+    }
+
+    private static string TextureName(string id, GlbModel glb, ImageUse use)
+    {
+        string kind = use.Kind switch
+        {
+            TextureKind.Color => "color",
+            TextureKind.Normal => "normal",
+            _ => "metallic_roughness"
+        };
+        return glb.Materials.Count == 1 ? $"{id}_{kind}" : $"{id}_image{use.Image}_{kind}";
+    }
+
+    private static PlayerModelTextures[] TexturesOfMaterials(GlbModel glb, Dictionary<ImageUse, Texture2D> decoded)
+    {
+        Texture2D Get(int image, TextureKind kind) => image >= 0 && decoded.TryGetValue(new ImageUse(image, kind), out Texture2D texture) ? texture : null;
+        return glb.Materials.Select(material => new PlayerModelTextures(Get(material.BaseColorImage, TextureKind.Color), Get(material.NormalImage, TextureKind.Normal),
+                                                                        Get(material.MetallicRoughnessImage, TextureKind.MetallicRoughness)))
+                  .ToArray();
+    }
+
+    private static string DescribeAll(IEnumerable<Texture2D> textures)
+    {
+        List<Texture2D> list = textures.Where(texture => texture).ToList();
+        if (list.Count == 0)
+        {
+            return "none";
+        }
+        return string.Join(", ", list.GroupBy(Describe).Select(group => group.Count() > 1 ? $"{group.Count()}x {group.Key}" : group.Key));
     }
 
     /// <summary>
@@ -237,28 +316,43 @@ public static class PlayerModelBuilder
         }
         yield return null;
 
-        (Texture2D baseColor, long colorMilliseconds, string colorFailure) = TimedDecode(glb, glb.BaseColorImage, $"{id}_color", false);
-        longest = Math.Max(longest, colorMilliseconds);
-        yield return null;
-        (Texture2D normal, long normalMilliseconds, string normalFailure) = TimedDecode(glb, glb.NormalImage, $"{id}_normal", true);
-        longest = Math.Max(longest, normalMilliseconds);
-        yield return null;
-        if (normal && encoding == NormalMapEncoding.Dxt5nm)
+        // each image decoded in its own frame, then each compressed in its own frame
+        Dictionary<ImageUse, Texture2D> decoded = new();
+        long colorMilliseconds = 0, normalMilliseconds = 0, metallicMilliseconds = 0;
+        foreach (ImageUse use in ImageUses(glb))
         {
-            step.Restart();
-            ConvertToDxt5nm(normal);
-            longest = Math.Max(longest, step.ElapsedMilliseconds);
+            (Texture2D texture, long milliseconds, string decodeFailure) = TimedDecode(glb, use.Image, TextureName(id, glb, use), use.Kind != TextureKind.Color);
+            failure ??= decodeFailure;
+            decoded[use] = texture;
+            switch (use.Kind)
+            {
+                case TextureKind.Color:
+                    colorMilliseconds += milliseconds;
+                    break;
+                case TextureKind.Normal:
+                    normalMilliseconds += milliseconds;
+                    break;
+                default:
+                    metallicMilliseconds += milliseconds;
+                    break;
+            }
+            longest = Math.Max(longest, milliseconds);
+            frames++;
             yield return null;
+            if (texture && use.Kind == TextureKind.Normal && encoding == NormalMapEncoding.Dxt5nm)
+            {
+                step.Restart();
+                ConvertToDxt5nm(texture);
+                longest = Math.Max(longest, step.ElapsedMilliseconds);
+                frames++;
+                yield return null;
+            }
         }
-        (Texture2D metallicRoughness, long metallicMilliseconds, string metallicFailure) = TimedDecode(glb, glb.MetallicRoughnessImage, $"{id}_metallic_roughness", true);
-        longest = Math.Max(longest, metallicMilliseconds);
-        yield return null;
 
-        // one texture compressed in each frame, like the decoding
         long compressMilliseconds = 0;
-        foreach (Texture2D texture in new[] { baseColor, normal, metallicRoughness })
+        foreach (Texture2D texture in decoded.Values)
         {
-            if (!texture)
+            if (!texture || failure != null)
             {
                 continue;
             }
@@ -270,26 +364,26 @@ public static class PlayerModelBuilder
             yield return null;
         }
 
-        failure = colorFailure ?? normalFailure ?? metallicFailure;
         if (failure != null)
         {
-            foreach (Object asset in new Object[] { mesh, baseColor, normal, metallicRoughness })
+            if (mesh)
             {
-                if (asset)
-                {
-                    Object.Destroy(asset);
-                }
+                Object.Destroy(mesh);
+            }
+            foreach (Texture2D texture in decoded.Values.Where(texture => texture))
+            {
+                Object.Destroy(texture);
             }
             result.Failure = failure;
             yield break;
         }
 
         float height = glb.BoundsMax[1] - glb.BoundsMin[1];
-        result.Model = new LoadedPlayerModel(id, path, fileBytes, glb, mesh, baseColor, normal, metallicRoughness, encoding);
+        result.Model = new LoadedPlayerModel(id, path, fileBytes, glb, mesh, TexturesOfMaterials(glb, decoded), encoding);
         StringBuilder timing = new();
-        timing.Append($"[PlayerModels] loaded '{id}' in steps: {glb.VertexCount} vertices, {glb.SkinJoints.Length} bones, height {height:0.00} m, {wall.ElapsedMilliseconds} ms in all over {frames + 6} frames ");
+        timing.Append($"[PlayerModels] loaded '{id}' in steps: {glb.VertexCount} vertices, {glb.SubMeshes.Count} parts with {glb.Materials.Count} materials, {glb.SkinJoints.Length} bones, height {height:0.00} m, {wall.ElapsedMilliseconds} ms in all over {frames + 2} frames ");
         timing.Append($"(file and JSON {parseMilliseconds} ms off the main thread, mesh {meshMilliseconds} ms, colour {colorMilliseconds} ms, normal {normalMilliseconds} ms, metallic {metallicMilliseconds} ms, compression {compressMilliseconds} ms), ");
-        timing.Append($"longest step on the main thread {longest} ms, textures {Describe(baseColor)} {Describe(normal)} {Describe(metallicRoughness)}");
+        timing.Append($"longest step on the main thread {longest} ms, textures {DescribeAll(decoded.Values)}");
         Log.Info(timing.ToString());
     }
 
@@ -354,7 +448,15 @@ public static class PlayerModelBuilder
         {
             mesh.uv = uvs;
         }
-        mesh.triangles = GlbSpace.ReverseWinding((int[])glb.Indices.Clone());
+        int[] triangles = GlbSpace.ReverseWinding((int[])glb.Indices.Clone());
+        mesh.subMeshCount = glb.SubMeshes.Count;
+        for (int sub = 0; sub < glb.SubMeshes.Count; sub++)
+        {
+            GlbSubMesh part = glb.SubMeshes[sub];
+            int[] slice = new int[part.IndexCount];
+            Array.Copy(triangles, part.IndexStart, slice, 0, part.IndexCount);
+            mesh.SetTriangles(slice, sub, false);
+        }
         if (normals != null)
         {
             mesh.normals = normals;
@@ -471,16 +573,26 @@ public static class PlayerModelBuilder
             all[i].localScale = new Vector3(node.Scale[0], node.Scale[1], node.Scale[2]);
         }
 
-        SkinnedMeshRenderer renderer = all[glb.MeshNode].gameObject.AddComponent<SkinnedMeshRenderer>();
+        AddSkin(all[glb.MeshNode].gameObject, model, glb.SkinJoints.Select(joint => all[joint]).ToArray(), materialSource);
+        return root;
+    }
+
+    /// <summary>
+    /// The skinned mesh of <paramref name="model" /> on <paramref name="host" />, moved by <paramref name="bones" /> (one transform for each joint of its skin, in the order of the skin): the model's own skeleton, or
+    /// the skeleton of another copy with the same bones (the model without gear on the skeleton of the model with it, <see cref="PlayerModelProfile.WithoutGear" />).
+    /// </summary>
+    public static SkinnedMeshRenderer AddSkin(GameObject host, LoadedPlayerModel model, Transform[] bones, Material materialSource)
+    {
+        SkinnedMeshRenderer renderer = host.AddComponent<SkinnedMeshRenderer>();
         renderer.sharedMesh = model.Mesh;
-        renderer.bones = glb.SkinJoints.Select(joint => all[joint]).ToArray();
-        renderer.rootBone = all[glb.SkinJoints[0]];
-        renderer.sharedMaterial = CreateMaterial(model, materialSource);
+        renderer.bones = bones;
+        renderer.rootBone = bones[0];
+        renderer.sharedMaterials = CreateMaterials(model, materialSource);
         renderer.quality = SkinQuality.Bone4;
         renderer.updateWhenOffscreen = true;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         renderer.receiveShadows = true;
-        return root;
+        return renderer;
     }
 
     /// <summary>The material of the dive suit body of the local player's body prototype: what the materials of the models are copied from. Null before the prototype exists.</summary>
@@ -496,22 +608,34 @@ public static class PlayerModelBuilder
         return renderer && renderer.sharedMaterial ? renderer.sharedMaterial : null;
     }
 
-    /// <summary>A copy of the game's material with the textures of the model: colour, normal and a flat, mild specular (the metallic-roughness map is turned into the game's specular map in a later step).</summary>
-    public static Material CreateMaterial(LoadedPlayerModel model, Material source)
+    /// <summary>One material for each sub-mesh of the model (see <see cref="CreateMaterial(LoadedPlayerModel, Material, int)" />); two sub-meshes of the same material share one copy. The caller owns them.</summary>
+    public static Material[] CreateMaterials(LoadedPlayerModel model, Material source)
     {
-        Material material = new(source) { name = $"CustomPlayerModel_{model.Id}" };
-        if (model.BaseColor)
+        Material[] copies = new Material[model.Materials.Length];
+        return model.Glb.SubMeshes.Select(sub => copies[sub.Material] ??= CreateMaterial(model, source, sub.Material)).ToArray();
+    }
+
+    /// <summary>A copy of the game's material with the textures of the model's first material (see <see cref="CreateMaterial(LoadedPlayerModel, Material, int)" />).</summary>
+    public static Material CreateMaterial(LoadedPlayerModel model, Material source) => CreateMaterial(model, source, 0);
+
+    /// <summary>A copy of the game's material with the textures of the model's material <paramref name="index" />: colour, normal and a flat, mild specular (the metallic-roughness map is turned into the game's specular map in a later step).</summary>
+    public static Material CreateMaterial(LoadedPlayerModel model, Material source, int index)
+    {
+        PlayerModelTextures textures = model.Materials[index];
+        GlbMaterial glbMaterial = model.Glb.Materials[index];
+        Material material = new(source) { name = model.Materials.Length == 1 ? $"CustomPlayerModel_{model.Id}" : $"CustomPlayerModel_{model.Id}_{glbMaterial.Name}" };
+        if (textures.BaseColor)
         {
-            material.SetTexture("_MainTex", model.BaseColor);
+            material.SetTexture("_MainTex", textures.BaseColor);
         }
         if (material.HasProperty("_Color"))
         {
-            material.SetColor("_Color", new Color(model.Glb.BaseColorFactor[0], model.Glb.BaseColorFactor[1], model.Glb.BaseColorFactor[2], 1f));
+            material.SetColor("_Color", new Color(glbMaterial.BaseColorFactor[0], glbMaterial.BaseColorFactor[1], glbMaterial.BaseColorFactor[2], 1f));
         }
         if (material.HasProperty("_BumpMap"))
         {
             // a model without a normal map (many models have only a colour map) must not keep the bumps of the dive suit that the material was copied from
-            material.SetTexture("_BumpMap", model.Normal ? model.Normal : FlatNormal(model.Encoding));
+            material.SetTexture("_BumpMap", textures.Normal ? textures.Normal : FlatNormal(model.Encoding));
         }
         if (material.HasProperty("_SpecTex"))
         {

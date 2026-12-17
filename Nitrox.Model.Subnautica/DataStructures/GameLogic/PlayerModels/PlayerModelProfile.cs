@@ -59,6 +59,9 @@ public sealed class PlayerModelProfile
     /// <summary>How many metres the model is raised while it shows with its gear (fins that reach below the soles would sink into the floor); 0 by default, -0.2 to 0.2.</summary>
     public float GearLift { get; private set; }
 
+    /// <summary>The diver's own glass mask, worn on the model's head while its gear shows (see <see cref="PlayerModelMask" />); null: no mask.</summary>
+    public PlayerModelMask? Mask { get; private set; }
+
     /// <summary>How the rig names its bones (the Mixamo names with the exporter's prefix unless the profile says otherwise).</summary>
     public PlayerModelBoneNames BoneNames { get; private set; } = PlayerModelBoneNames.Mixamo;
 
@@ -213,6 +216,13 @@ public sealed class PlayerModelProfile
                     found.Add($"emotes.source '{emoteSource}' is not a model id: ignored");
                 }
             }
+        }
+
+        if (Object(root, "mask", found) is { } mask)
+        {
+            string from = ReadString(mask, "from", "mask.", found, 200) ?? PlayerModelMask.DIVE_SUIT;
+            float maskScale = InRange(ReadFloat(mask, "scale", "mask.", found), "mask.scale", 0.5f, 2f, found) ?? 1f;
+            profile.Mask = new PlayerModelMask(from, ReadVector(mask, "offset", "mask.", found, 0.3f) ?? Vector3.Zero, ReadVector(mask, "turn", "mask.", found, 180f) ?? Vector3.Zero, maskScale);
         }
 
         if (Object(root, "firstPerson", found) is { } firstPerson)
@@ -416,4 +426,34 @@ public sealed class PlayerModelProfile
         }
         return names;
     }
+}
+
+/// <summary>
+/// The diver's own mask on the model's head (the profile's <c>mask</c>): the game's mesh with the game's materials, so its glass is drawn see-through as on the diver. It sits on the model's head as it sits on the
+/// diver's, moved by <see cref="Offset" /> (metres: right, up, forward, as the head faces), turned by <see cref="Turn" /> (degrees about those axes) and sized by <see cref="Scale" />.
+/// </summary>
+public sealed class PlayerModelMask
+{
+    /// <summary>The dive suit's head (the mask the diver wears without a rebreather).</summary>
+    public const string DIVE_SUIT = "diveSuit";
+
+    /// <summary>The rebreather's mask.</summary>
+    public const string REBREATHER = "rebreather";
+
+    public PlayerModelMask(string from, Vector3 offset, Vector3 turn, float scale)
+    {
+        From = from;
+        Offset = offset;
+        Turn = turn;
+        Scale = scale;
+    }
+
+    /// <summary><see cref="DIVE_SUIT" />, <see cref="REBREATHER" />, or the path of a mesh under the diver's player_view.</summary>
+    public string From { get; }
+
+    public Vector3 Offset { get; }
+
+    public Vector3 Turn { get; }
+
+    public float Scale { get; }
 }

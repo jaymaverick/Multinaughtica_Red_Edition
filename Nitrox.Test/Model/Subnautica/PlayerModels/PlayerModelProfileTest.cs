@@ -138,6 +138,9 @@ public class PlayerModelProfileTest
         mask.Hide.Should().BeEmpty();
         PlayerModelProfile.Parse("""{ "mask": { "hide": ["0", "face"] } }""", out none).Mask!.Hide.Should().Equal("0", "face");
         none.Should().BeEmpty();
+        mask.Also.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "mask": { "also": ["male_geo/scubaSuit/scuba_vest/scuba_breatherTubes"] } }""", out none).Mask!.Also.Should().Equal("male_geo/scubaSuit/scuba_vest/scuba_breatherTubes");
+        none.Should().BeEmpty();
 
         PlayerModelProfile.Parse("""{ "mask": { "scale": 4 } }""", out IReadOnlyList<string> problems).Mask!.Scale.Should().Be(1f);
         problems.Should().ContainSingle(problem => problem.Contains("mask.scale"));

@@ -223,7 +223,7 @@ public sealed class PlayerModelProfile
             string from = ReadString(mask, "from", "mask.", found, 200) ?? PlayerModelMask.DIVE_SUIT;
             float maskScale = InRange(ReadFloat(mask, "scale", "mask.", found), "mask.scale", 0.5f, 2f, found) ?? 1f;
             profile.Mask = new PlayerModelMask(from, ReadVector(mask, "offset", "mask.", found, 0.3f) ?? Vector3.Zero, ReadVector(mask, "turn", "mask.", found, 180f) ?? Vector3.Zero, maskScale,
-                                               ReadNames(mask, "hide", "mask.", found) ?? []);
+                                               ReadNames(mask, "hide", "mask.", found) ?? [], ReadPaths(mask, "also", "mask.", found) ?? []);
         }
 
         if (Object(root, "firstPerson", found) is { } firstPerson)
@@ -403,6 +403,32 @@ public sealed class PlayerModelProfile
         return vector;
     }
 
+    /// <summary>A short list of paths under player_view (up to 8, each up to 200 characters).</summary>
+    private static List<string>? ReadPaths(JObject parent, string name, string where, List<string> problems)
+    {
+        JToken? token = parent[name];
+        if (token == null || token.Type == JTokenType.Null)
+        {
+            return null;
+        }
+        if (token is not JArray array)
+        {
+            problems.Add($"{where}{name} has to be a list of paths: ignored");
+            return null;
+        }
+        List<string> paths = [];
+        foreach (JToken item in array)
+        {
+            if (item.Type != JTokenType.String || string.IsNullOrEmpty((string?)item) || ((string)item!).Length > 200 || paths.Count >= 8)
+            {
+                problems.Add($"{where}{name} has an entry that is not a path: ignored");
+                continue;
+            }
+            paths.Add((string)item!);
+        }
+        return paths;
+    }
+
     private static List<string>? ReadNames(JObject parent, string name, string where, List<string> problems)
     {
         JToken? token = parent[name];
@@ -441,9 +467,10 @@ public sealed class PlayerModelMask
     /// <summary>The rebreather's mask.</summary>
     public const string REBREATHER = "rebreather";
 
-    public PlayerModelMask(string from, Vector3 offset, Vector3 turn, float scale, IReadOnlyList<string>? hide = null)
+    public PlayerModelMask(string from, Vector3 offset, Vector3 turn, float scale, IReadOnlyList<string>? hide = null, IReadOnlyList<string>? also = null)
     {
         Hide = hide ?? [];
+        Also = also ?? [];
         From = from;
         Offset = offset;
         Turn = turn;
@@ -461,4 +488,7 @@ public sealed class PlayerModelMask
 
     /// <summary>The parts of the mesh that are not drawn (the diver's face that comes with his mask): a material by its number (0 is the first) or by a piece of its name, as the game log lists them.</summary>
     public IReadOnlyList<string> Hide { get; }
+
+    /// <summary>More meshes of the diver (paths under player_view, such as the rebreather's tubes) that are drawn with the mask and moved the same way.</summary>
+    public IReadOnlyList<string> Also { get; }
 }

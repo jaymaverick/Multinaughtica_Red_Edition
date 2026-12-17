@@ -95,6 +95,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Quaternion maskBodyInHead = Quaternion.identity;
     private PlayerModelMask maskSettings;
     private Material[] maskVanillaMaterials;
+    // the pieces of the diver that the profile's mask.also brings along (the rebreather's tubes), moved with the mask
+    private readonly List<(SkinnedMeshRenderer Renderer, Transform[] VanillaBones, Transform[] Proxies)> maskExtras = [];
     private static Material invisible;
     private float nextProfileCheckAt;
     private bool headHidden;
@@ -881,32 +883,55 @@ public sealed class CustomPlayerModel : MonoBehaviour
         maskAnchor = new GameObject("Mask_anchor").transform;
         maskAnchor.SetParent(transform, false);
         maskVanillaBones = vanilla.bones;
-        maskProxies = new Transform[maskVanillaBones.Length];
-        for (int i = 0; i < maskProxies.Length; i++)
+        maskRenderer = CopyOnMaskAnchor(vanilla, out maskProxies);
+        maskVanillaMaterials = vanilla.sharedMaterials;
+        ApplyMaskMaterials();
+        List<string> extras = [];
+        foreach (string extraPath in settings.Also)
         {
-            maskProxies[i] = new GameObject(maskVanillaBones[i] ? $"Mask_{maskVanillaBones[i].name}" : "Mask_none").transform;
-            maskProxies[i].SetParent(maskAnchor, false);
+            Transform extraSource = bodyView.Find(extraPath);
+            SkinnedMeshRenderer extra = extraSource ? extraSource.GetComponent<SkinnedMeshRenderer>() : null;
+            if (!extra || !extra.sharedMesh)
+            {
+                extras.Add($"no skinned mesh at player_view/{extraPath}");
+                continue;
+            }
+            SkinnedMeshRenderer copy = CopyOnMaskAnchor(extra, out Transform[] proxies);
+            copy.sharedMaterials = extra.sharedMaterials;
+            maskExtras.Add((copy, extra.bones, proxies));
+            extras.Add($"'{extra.name}' too");
+        }
+        PoseMask();
+        string materials = string.Join(", ", vanilla.sharedMaterials.Select((material, i) => $"{i}: {(material ? $"{material.name} ({material.shader.name})" : "none")}{(MaskHides(i, material) ? " hidden" : "")}"));
+        return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}{(extras.Count > 0 ? $"; {string.Join(", ", extras)}" : "")}";
+    }
+
+    /// <summary>A second renderer of a vanilla mesh, skinned to copies of its bones under the mask's anchor (posed by <see cref="PoseMask" />).</summary>
+    private SkinnedMeshRenderer CopyOnMaskAnchor(SkinnedMeshRenderer vanilla, out Transform[] proxies)
+    {
+        Transform[] bones = vanilla.bones;
+        proxies = new Transform[bones.Length];
+        for (int i = 0; i < proxies.Length; i++)
+        {
+            proxies[i] = new GameObject(bones[i] ? $"Mask_{bones[i].name}" : "Mask_none").transform;
+            proxies[i].SetParent(maskAnchor, false);
         }
         GameObject host = new($"Mask_{vanilla.name}");
         host.transform.SetParent(transform, false);
-        maskRenderer = host.AddComponent<SkinnedMeshRenderer>();
-        maskRenderer.sharedMesh = vanilla.sharedMesh;
-        maskVanillaMaterials = vanilla.sharedMaterials;
-        ApplyMaskMaterials();
-        maskRenderer.bones = maskProxies;
-        maskRenderer.rootBone = maskAnchor;
-        maskRenderer.quality = SkinQuality.Bone4;
-        maskRenderer.updateWhenOffscreen = true;
-        maskRenderer.shadowCastingMode = vanilla.shadowCastingMode;
-        maskRenderer.receiveShadows = vanilla.receiveShadows;
+        SkinnedMeshRenderer copy = host.AddComponent<SkinnedMeshRenderer>();
+        copy.sharedMesh = vanilla.sharedMesh;
+        copy.bones = proxies;
+        copy.rootBone = maskAnchor;
+        copy.quality = SkinQuality.Bone4;
+        copy.updateWhenOffscreen = true;
+        copy.shadowCastingMode = vanilla.shadowCastingMode;
+        copy.receiveShadows = vanilla.receiveShadows;
         SkyApplier applier = host.AddComponent<SkyApplier>();
         applier.anchorSky = Skies.Auto;
         applier.emissiveFromPower = false;
         applier.dynamic = true;
-        applier.renderers = [maskRenderer];
-        PoseMask();
-        string materials = string.Join(", ", vanilla.sharedMaterials.Select((material, i) => $"{i}: {(material ? $"{material.name} ({material.shader.name})" : "none")}{(MaskHides(i, material) ? " hidden" : "")}"));
-        return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}";
+        applier.renderers = [copy];
+        return copy;
     }
 
     /// <summary>Whether the profile's mask.hide names this material: by its number, or by a piece of its name.</summary>
@@ -990,6 +1015,13 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         bool show = modelRenderer && modelRenderer.enabled && gearOn && !(isLocal && headHidden) && maskModelHead && maskVanillaHead;
         maskRenderer.enabled = show;
+        foreach ((SkinnedMeshRenderer extra, _, _) in maskExtras)
+        {
+            if (extra)
+            {
+                extra.enabled = show;
+            }
+        }
         if (!show)
         {
             return;
@@ -1002,19 +1034,29 @@ public sealed class CustomPlayerModel : MonoBehaviour
         Vector3 wanted = maskVanillaHead.lossyScale * maskSettings.Scale;
         Vector3 parent = transform.lossyScale;
         maskAnchor.localScale = new Vector3(wanted.x / parent.x, wanted.y / parent.y, wanted.z / parent.z);
+        PoseMaskProxies(maskVanillaBones, maskProxies);
+        foreach ((_, Transform[] vanillaBones, Transform[] proxies) in maskExtras)
+        {
+            PoseMaskProxies(vanillaBones, proxies);
+        }
+    }
+
+    /// <summary>Each copy of a bone where its vanilla bone is against the vanilla head, in the frame of the mask's anchor.</summary>
+    private void PoseMaskProxies(Transform[] vanillaBones, Transform[] proxies)
+    {
         Quaternion toVanillaHead = Quaternion.Inverse(maskVanillaHead.rotation);
         Vector3 headScale = maskVanillaHead.lossyScale;
-        for (int i = 0; i < maskProxies.Length; i++)
+        for (int i = 0; i < proxies.Length && i < vanillaBones.Length; i++)
         {
-            Transform bone = maskVanillaBones[i];
+            Transform bone = vanillaBones[i];
             if (!bone)
             {
                 continue;
             }
-            maskProxies[i].localPosition = maskVanillaHead.InverseTransformPoint(bone.position);
-            maskProxies[i].localRotation = toVanillaHead * bone.rotation;
+            proxies[i].localPosition = maskVanillaHead.InverseTransformPoint(bone.position);
+            proxies[i].localRotation = toVanillaHead * bone.rotation;
             Vector3 boneScale = bone.lossyScale;
-            maskProxies[i].localScale = new Vector3(boneScale.x / headScale.x, boneScale.y / headScale.y, boneScale.z / headScale.z);
+            proxies[i].localScale = new Vector3(boneScale.x / headScale.x, boneScale.y / headScale.y, boneScale.z / headScale.z);
         }
     }
 

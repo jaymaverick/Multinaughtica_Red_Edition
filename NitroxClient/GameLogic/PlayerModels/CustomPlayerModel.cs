@@ -793,17 +793,24 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
     }
 
+    /// <summary>The copies of the game's material that <see cref="PlayerModelBuilder.AddSkin" /> made for the renderer (one for each material of the model).</summary>
+    private static void DestroyMaterials(SkinnedMeshRenderer renderer)
+    {
+        if (!renderer)
+        {
+            return;
+        }
+        foreach (Material material in renderer.sharedMaterials.Where(material => material).Distinct())
+        {
+            Destroy(material);
+        }
+    }
+
     private void OnDestroy()
     {
         RestoreVanillaBody();
-        if (modelRenderer && modelRenderer.sharedMaterial)
-        {
-            Destroy(modelRenderer.sharedMaterial);
-        }
-        if (withoutGearRenderer && withoutGearRenderer.sharedMaterial)
-        {
-            Destroy(withoutGearRenderer.sharedMaterial);
-        }
+        DestroyMaterials(modelRenderer);
+        DestroyMaterials(withoutGearRenderer);
         CustomPlayerModels.Forget(this);
     }
 

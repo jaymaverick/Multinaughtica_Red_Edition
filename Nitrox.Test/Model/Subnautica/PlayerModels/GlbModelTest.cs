@@ -70,6 +70,66 @@ public class GlbModelTest
     }
 
     [TestMethod]
+    public void EveryPrimitiveBecomesASubMeshOfOneVertexListWithItsOwnMaterial()
+    {
+        GlbModel model = Synthetic(json =>
+        {
+            JArray primitives = (JArray)json["meshes"]![0]!["primitives"]!;
+            JObject second = (JObject)primitives[0].DeepClone();
+            second["material"] = 1;
+            JObject third = (JObject)primitives[0].DeepClone();
+            primitives.Add(second);
+            primitives.Add(third);
+            ((JArray)json["materials"]!).Add(new JObject { ["name"] = "face", ["pbrMetallicRoughness"] = new JObject { ["baseColorTexture"] = new JObject { ["index"] = 1 } } });
+        });
+
+        model.VertexCount.Should().Be(9);
+        model.TriangleCount.Should().Be(3);
+        model.Indices.Should().Equal(0, 1, 2, 3, 4, 5, 6, 7, 8);
+        model.Normals.Should().HaveCount(27);
+        model.Uvs.Should().HaveCount(18);
+        model.SubMeshes.Select(sub => (sub.IndexStart, sub.IndexCount, sub.Material)).Should().Equal((0, 3, 0), (3, 3, 1), (6, 3, 0));
+        model.Materials.Should().HaveCount(2, "the third primitive uses the material of the first again");
+        model.Materials[1].Name.Should().Be("face");
+        model.Materials[1].BaseColorImage.Should().Be(1);
+        model.Materials[1].NormalImage.Should().Be(-1);
+        model.BaseColorImage.Should().Be(0, "the model's own material properties are those of the first material");
+    }
+
+    [TestMethod]
+    public void WhenOnePrimitiveLacksNormalsTheWholeMeshHasNone()
+    {
+        GlbModel model = Synthetic(json =>
+        {
+            JArray primitives = (JArray)json["meshes"]![0]!["primitives"]!;
+            JObject second = (JObject)primitives[0].DeepClone();
+            ((JObject)second["attributes"]!).Remove("NORMAL");
+            ((JObject)second["attributes"]!).Remove("TEXCOORD_0");
+            second.Remove("material");
+            primitives.Add(second);
+        });
+
+        model.Normals.Should().BeEmpty("the game works them out for the whole mesh");
+        model.Uvs.Should().HaveCount(12, "the part without texture coordinates gets zeros");
+        model.Materials.Should().HaveCount(2);
+        model.Materials[1].BaseColorImage.Should().Be(-1, "a primitive without a material gets a plain one");
+    }
+
+    [TestMethod]
+    public void APrimitiveThatIsNotMadeOfTrianglesIsRefusedByItsNumber()
+    {
+        Action act = () => Synthetic(json =>
+        {
+            JArray primitives = (JArray)json["meshes"]![0]!["primitives"]!;
+            JObject second = (JObject)primitives[0].DeepClone();
+            second["mode"] = 1;
+            primitives.Add(second);
+        });
+
+        act.Should().Throw<GlbException>().WithMessage("primitive 1*triangles*");
+    }
+
+    [TestMethod]
     public void TheClipsAreListedWithTheirLength()
     {
         GlbModel model = Synthetic();

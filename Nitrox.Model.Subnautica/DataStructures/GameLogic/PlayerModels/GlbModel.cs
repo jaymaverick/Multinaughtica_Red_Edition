@@ -48,10 +48,49 @@ public sealed class GlbClip
     public int ChannelCount { get; }
 }
 
+/// <summary>The material of a part of the mesh: three image indices (-1 when it has none) and the factors.</summary>
+public sealed class GlbMaterial
+{
+    public string Name { get; internal set; } = "";
+
+    /// <summary>The image of the base colour, of the normal map and of the metallic-roughness map; -1 when the material has none.</summary>
+    public int BaseColorImage { get; internal set; } = -1;
+
+    public int NormalImage { get; internal set; } = -1;
+
+    public int MetallicRoughnessImage { get; internal set; } = -1;
+
+    public float[] BaseColorFactor { get; internal set; } = [1f, 1f, 1f, 1f];
+
+    public float MetallicFactor { get; internal set; } = 1f;
+
+    public float RoughnessFactor { get; internal set; } = 1f;
+
+    public bool DoubleSided { get; internal set; }
+}
+
+/// <summary>A run of <see cref="GlbModel.Indices" /> (whole triangles) drawn with one material: what one primitive of the file becomes.</summary>
+public sealed class GlbSubMesh
+{
+    public GlbSubMesh(int indexStart, int indexCount, int material)
+    {
+        IndexStart = indexStart;
+        IndexCount = indexCount;
+        Material = material;
+    }
+
+    public int IndexStart { get; }
+
+    public int IndexCount { get; }
+
+    /// <summary>An index of <see cref="GlbModel.Materials" />.</summary>
+    public int Material { get; }
+}
+
 /// <summary>
 /// The skinned model of a GLB file for the custom player models (docs/coop/PLAYER_MODELS.md), as plain arrays in glTF space: the skeleton (nodes and the skin's joints with their inverse bind matrices), the mesh
-/// (positions, normals, texture coordinates, four joints and four weights per vertex, triangle indices), the material (three image indices and the factors) and the list of clips. One mesh with one primitive is read:
-/// that is what the exporter makes of one character. Everything the game needs to build is here; <see cref="GlbSpace" /> turns it into the game's space.
+/// (positions, normals, texture coordinates, four joints and four weights per vertex, triangle indices), the materials (three image indices and the factors each) and the list of clips. One mesh is read; each of its
+/// primitives (what the exporter makes of each material of one character) becomes a <see cref="GlbSubMesh" /> of the one vertex list. Everything the game needs to build is here; <see cref="GlbSpace" /> turns it into the game's space.
 /// </summary>
 public sealed class GlbModel
 {
@@ -96,20 +135,26 @@ public sealed class GlbModel
 
     public int TriangleCount => Indices.Length / 3;
 
-    /// <summary>The image of the base colour, of the normal map and of the metallic-roughness map; -1 when the material has none.</summary>
-    public int BaseColorImage { get; private set; } = -1;
+    /// <summary>The materials of the mesh, at least one (a plain one when the file has none); the first is the one of the first primitive.</summary>
+    public IReadOnlyList<GlbMaterial> Materials { get; private set; } = [new GlbMaterial()];
 
-    public int NormalImage { get; private set; } = -1;
+    /// <summary>One per primitive of the mesh, in the order of the file.</summary>
+    public IReadOnlyList<GlbSubMesh> SubMeshes { get; private set; } = Array.Empty<GlbSubMesh>();
 
-    public int MetallicRoughnessImage { get; private set; } = -1;
+    /// <summary>The image of the base colour, of the normal map and of the metallic-roughness map of the first material; -1 when it has none.</summary>
+    public int BaseColorImage => Materials[0].BaseColorImage;
 
-    public float[] BaseColorFactor { get; private set; } = [1f, 1f, 1f, 1f];
+    public int NormalImage => Materials[0].NormalImage;
 
-    public float MetallicFactor { get; private set; } = 1f;
+    public int MetallicRoughnessImage => Materials[0].MetallicRoughnessImage;
 
-    public float RoughnessFactor { get; private set; } = 1f;
+    public float[] BaseColorFactor => Materials[0].BaseColorFactor;
 
-    public bool DoubleSided { get; private set; }
+    public float MetallicFactor => Materials[0].MetallicFactor;
+
+    public float RoughnessFactor => Materials[0].RoughnessFactor;
+
+    public bool DoubleSided => Materials[0].DoubleSided;
 
     public IReadOnlyList<GlbClip> Clips { get; private set; } = Array.Empty<GlbClip>();
 
@@ -123,7 +168,6 @@ public sealed class GlbModel
         GlbModel model = new(document);
         model.ReadNodes();
         model.ReadSkinAndMesh();
-        model.ReadMaterial();
         model.ReadClips();
         return model;
     }
@@ -305,35 +349,84 @@ public sealed class GlbModel
         {
             throw new GlbException("the mesh has no primitive");
         }
-        JToken primitive = primitives[0];
-        int mode = (int?)primitive["mode"] ?? 4;
-        if (mode != 4)
+
+        // every primitive is read on its own, then they are put one after the other into one vertex list
+        List<(float[] Positions, float[] Normals, float[] Uvs, ushort[] Joints, float[] Weights, int[] Indices)> parts = new(primitives.Count);
+        for (int p = 0; p < primitives.Count; p++)
         {
-            throw new GlbException($"the mesh is drawn in mode {mode}; only triangles (4) are supported");
+            JToken primitive = primitives[p];
+            string which = primitives.Count == 1 ? "the mesh" : $"primitive {p} of the mesh";
+            int mode = (int?)primitive["mode"] ?? 4;
+            if (mode != 4)
+            {
+                throw new GlbException($"{which} is drawn in mode {mode}; only triangles (4) are supported");
+            }
+            JToken attributes = primitive["attributes"]!;
+            float[] positions = Document.ReadFloats(Required(attributes, "POSITION"));
+            float[] normals = attributes["NORMAL"] != null ? Document.ReadFloats((int)attributes["NORMAL"]!) : Array.Empty<float>();
+            float[] uvs = attributes["TEXCOORD_0"] != null ? Document.ReadFloats((int)attributes["TEXCOORD_0"]!) : Array.Empty<float>();
+            ushort[] joints = Document.ReadJoints(Required(attributes, "JOINTS_0"));
+            float[] weights = Document.ReadFloats(Required(attributes, "WEIGHTS_0"));
+            int vertices = positions.Length / 3;
+            if (joints.Length != vertices * 4 || weights.Length != vertices * 4 || (normals.Length != 0 && normals.Length != vertices * 3) || (uvs.Length != 0 && uvs.Length != vertices * 2))
+            {
+                throw new GlbException($"the vertex attributes of {which} do not have the same count");
+            }
+            int[] indices = primitive["indices"] != null ? Document.ReadIndices((int)primitive["indices"]!) : Enumerable.Range(0, vertices).ToArray();
+            if (indices.Length % 3 != 0 || indices.Any(index => index < 0 || index >= vertices))
+            {
+                throw new GlbException($"the triangle indices of {which} are not valid");
+            }
+            parts.Add((positions, normals, uvs, joints, weights, indices));
         }
-        JToken attributes = primitive["attributes"]!;
-        Positions = Document.ReadFloats(Required(attributes, "POSITION"));
-        Normals = attributes["NORMAL"] != null ? Document.ReadFloats((int)attributes["NORMAL"]!) : Array.Empty<float>();
-        Uvs = attributes["TEXCOORD_0"] != null ? Document.ReadFloats((int)attributes["TEXCOORD_0"]!) : Array.Empty<float>();
-        Joints = Document.ReadJoints(Required(attributes, "JOINTS_0"));
-        Weights = Document.ReadFloats(Required(attributes, "WEIGHTS_0"));
-        int vertices = Positions.Length / 3;
-        if (Joints.Length != vertices * 4 || Weights.Length != vertices * 4 || (Normals.Length != 0 && Normals.Length != vertices * 3) || (Uvs.Length != 0 && Uvs.Length != vertices * 2))
+
+        bool allNormals = parts.All(part => part.Normals.Length > 0);
+        bool anyUvs = parts.Any(part => part.Uvs.Length > 0);
+        int vertexCount = parts.Sum(part => part.Positions.Length / 3);
+        Positions = new float[vertexCount * 3];
+        Normals = allNormals ? new float[vertexCount * 3] : Array.Empty<float>();
+        Uvs = anyUvs ? new float[vertexCount * 2] : Array.Empty<float>();
+        Joints = new ushort[vertexCount * 4];
+        Weights = new float[vertexCount * 4];
+        Indices = new int[parts.Sum(part => part.Indices.Length)];
+        List<GlbSubMesh> subMeshes = new(parts.Count);
+        List<GlbMaterial> materials = [];
+        Dictionary<int, int> materialOfFile = new();
+        int firstVertex = 0;
+        int firstIndex = 0;
+        for (int p = 0; p < parts.Count; p++)
         {
-            throw new GlbException("the vertex attributes of the mesh do not have the same count");
+            var part = parts[p];
+            int vertices = part.Positions.Length / 3;
+            Array.Copy(part.Positions, 0, Positions, firstVertex * 3, part.Positions.Length);
+            if (allNormals)
+            {
+                Array.Copy(part.Normals, 0, Normals, firstVertex * 3, part.Normals.Length);
+            }
+            if (part.Uvs.Length > 0)
+            {
+                Array.Copy(part.Uvs, 0, Uvs, firstVertex * 2, part.Uvs.Length);
+            }
+            Array.Copy(part.Joints, 0, Joints, firstVertex * 4, part.Joints.Length);
+            Array.Copy(part.Weights, 0, Weights, firstVertex * 4, part.Weights.Length);
+            for (int i = 0; i < part.Indices.Length; i++)
+            {
+                Indices[firstIndex + i] = part.Indices[i] + firstVertex;
+            }
+
+            int fileMaterial = (int?)primitives[p]["material"] ?? -1;
+            if (!materialOfFile.TryGetValue(fileMaterial, out int material))
+            {
+                material = materials.Count;
+                materials.Add(ReadMaterial(fileMaterial));
+                materialOfFile[fileMaterial] = material;
+            }
+            subMeshes.Add(new GlbSubMesh(firstIndex, part.Indices.Length, material));
+            firstVertex += vertices;
+            firstIndex += part.Indices.Length;
         }
-        if (primitive["indices"] != null)
-        {
-            Indices = Document.ReadIndices((int)primitive["indices"]!);
-        }
-        else
-        {
-            Indices = Enumerable.Range(0, vertices).ToArray();
-        }
-        if (Indices.Length % 3 != 0 || Indices.Any(index => index < 0 || index >= vertices))
-        {
-            throw new GlbException("the triangle indices of the mesh are not valid");
-        }
+        SubMeshes = subMeshes;
+        Materials = materials;
         foreach (ushort joint in Joints)
         {
             if (joint >= SkinJoints.Length)
@@ -341,10 +434,11 @@ public sealed class GlbModel
                 throw new GlbException($"a vertex uses joint {joint} and the skin has {SkinJoints.Length}");
             }
         }
+        int vertexTotal = vertexCount;
 
         BoundsMin = [float.MaxValue, float.MaxValue, float.MaxValue];
         BoundsMax = [float.MinValue, float.MinValue, float.MinValue];
-        for (int i = 0; i < vertices; i++)
+        for (int i = 0; i < vertexTotal; i++)
         {
             for (int axis = 0; axis < 3; axis++)
             {
@@ -355,27 +449,33 @@ public sealed class GlbModel
         }
     }
 
-    private void ReadMaterial()
+    /// <summary>The material <paramref name="index" /> of the file; a plain one for -1 (a primitive without a material).</summary>
+    private GlbMaterial ReadMaterial(int index)
     {
-        JToken meshNode = Document.Array("nodes")[MeshNode];
-        JToken primitive = Document.Array("meshes")[(int)meshNode["mesh"]!]["primitives"]![0]!;
-        int? materialIndex = (int?)primitive["material"];
-        if (materialIndex == null)
+        GlbMaterial result = new();
+        if (index < 0)
         {
-            return;
+            return result;
         }
-        JToken material = Document.Array("materials")[materialIndex.Value];
-        DoubleSided = (bool?)material["doubleSided"] ?? false;
+        JArray materials = Document.Array("materials");
+        if (index >= materials.Count)
+        {
+            throw new GlbException($"material {index} does not exist");
+        }
+        JToken material = materials[index];
+        result.Name = (string?)material["name"] ?? $"material{index}";
+        result.DoubleSided = (bool?)material["doubleSided"] ?? false;
         JToken? pbr = material["pbrMetallicRoughness"];
         if (pbr != null)
         {
-            BaseColorFactor = pbr["baseColorFactor"] != null ? FloatsOf(pbr["baseColorFactor"], 4, 1f, 1f, 1f, 1f) : BaseColorFactor;
-            MetallicFactor = (float?)pbr["metallicFactor"] ?? 1f;
-            RoughnessFactor = (float?)pbr["roughnessFactor"] ?? 1f;
-            BaseColorImage = ImageOf(pbr["baseColorTexture"]);
-            MetallicRoughnessImage = ImageOf(pbr["metallicRoughnessTexture"]);
+            result.BaseColorFactor = pbr["baseColorFactor"] != null ? FloatsOf(pbr["baseColorFactor"], 4, 1f, 1f, 1f, 1f) : result.BaseColorFactor;
+            result.MetallicFactor = (float?)pbr["metallicFactor"] ?? 1f;
+            result.RoughnessFactor = (float?)pbr["roughnessFactor"] ?? 1f;
+            result.BaseColorImage = ImageOf(pbr["baseColorTexture"]);
+            result.MetallicRoughnessImage = ImageOf(pbr["metallicRoughnessTexture"]);
         }
-        NormalImage = ImageOf(material["normalTexture"]);
+        result.NormalImage = ImageOf(material["normalTexture"]);
+        return result;
     }
 
     private int ImageOf(JToken? textureInfo)

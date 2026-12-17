@@ -941,7 +941,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
     {
         if (!invisible)
         {
-            Shader shader = Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
+            Shader shader = Shader.Find("UI/Default");
+            if (!shader)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
             invisible = new Material(shader) { name = "CustomPlayerModel_mask_hidden", color = new Color(0f, 0f, 0f, 0f) };
         }
         return invisible;

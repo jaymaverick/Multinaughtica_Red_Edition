@@ -21,6 +21,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
 
     private const string VANILLA_PDA_ATTACH = "attachL";
 
+    /// <summary>How fast the local copy goes over to the diver's posture for a cinematic and back (a third of a second each way).</summary>
+    private const float OWN_POSTURE_BLEND_PER_SECOND = 3f;
+
     private struct FollowedBone
     {
         public string Name;
@@ -102,6 +105,24 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Material maskPaintedMaterial;
     private Texture2D maskPaintedTexture;
     private float nextProfileCheckAt;
+    private Transform modelAttachHand;
+    private float legsInward;
+
+    // the local copy hands the view back to the diver while the game plays a cinematic (getting into or out of a bed or a seat): its camera rides on the diver's head, which the model's head is not where
+    // the camera expects, so the local player sees the diver himself for those few seconds (the other players go on seeing the model)
+    private bool diverForCinematic;
+
+    // how much of the model's own posture ("posture": "model") the spine and neck take: 1 normally; on the local copy it goes to 0 (the diver's posture) while the game plays a cinematic (getting into or out
+    // of a bed or a seat), whose camera rides on the diver's head: with the model's own posture her head is somewhere else and the camera ends up behind it
+    private float ownPostureWeight = 1f;
+    private Vector3 itemOffset;
+    private Quaternion itemTurn = Quaternion.identity;
+
+    // the shadow of the local player's own model in first person: the head is hidden there by shrinking its bones, which takes it out of the shadow too, so a shadow-only copy of each mesh is drawn on copies
+    // of the hidden bones that keep their size, and the model itself casts no shadow while the head is hidden
+    private readonly List<(SkinnedMeshRenderer Source, SkinnedMeshRenderer Shadow)> shadowCopies = [];
+    private readonly List<(Transform Real, Transform Proxy, Vector3 Scale, bool Root)> shadowBones = [];
+    private Dictionary<Transform, Transform> shadowBoneOf;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -342,6 +363,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             worn.isLocal = true;
             worn.headHidden = true;
             worn.HideVanillaMeshesLocal(view, view.Find(NitroxClient.GameLogic.PlayerLogic.PlayerModel.PlayerEquipmentConstants.ITEM_ATTACH_POINT_GAME_OBJECT_NAME), pdaAttach);
+            worn.AddShadowCopy(worn.modelRenderer);
         }
         else
         {
@@ -438,6 +460,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
         applier.dynamic = true;
         applier.renderers = [withoutGearRenderer];
         modelRenderers = modelRenderers == null ? [withoutGearRenderer] : modelRenderers.Append(withoutGearRenderer).ToArray();
+        if (isLocal)
+        {
+            AddShadowCopy(withoutGearRenderer);
+        }
         if (owner != null)
         {
             gearOn = ShowsGear(owner.BedRoot || owner.IsSeated, owner.WornEquipment);
@@ -561,6 +587,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         trimFactors = factors.ToArray();
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
         gearLift = profile.GearLift;
+        legsInward = profile.LegsInward;
     }
 
     /// <summary>
@@ -758,8 +785,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         GameObject attachObject = new("CustomPlayerModelItemAttach");
         modelAttach = attachObject.transform;
         modelAttach.SetParent(nodes[calibration.AttachHandNode], false);
-        modelAttach.localPosition = ToUnity(calibration.AttachPosition);
-        modelAttach.localRotation = ToUnity(calibration.AttachRotation);
+        FitItemAttach(loaded != null ? loaded.Profile : PlayerModelProfile.Default);
 
         int moved = 0;
         List<Transform> children = vanilla.Cast<Transform>().ToList();
@@ -779,6 +805,73 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         owner.SetItemAttachPoint(modelAttach);
         return moved;
+    }
+
+    /// <summary>
+    /// The profile's legs.inward: each thigh turned toward the other about the body's forward axis, around the hip, and its shin turned back so that it keeps the direction the pose copy gave it (the knee and the
+    /// foot come in together, the shin does not slant). Not during an emote, whose clip poses the legs.
+    /// </summary>
+    private void PoseLegs()
+    {
+        if (legsInward == 0f || emote != null || !view || !modelHips)
+        {
+            return;
+        }
+        foreach ((string thighName, string shinName) in new[] { ("LeftUpLeg", "LeftLeg"), ("RightUpLeg", "RightLeg") })
+        {
+            int thighIndex = Array.FindIndex(followed, bone => bone.Name == thighName);
+            int shinIndex = Array.FindIndex(followed, bone => bone.Name == shinName);
+            if (thighIndex < 0 || !followed[thighIndex].Model)
+            {
+                continue;
+            }
+            Transform thigh = followed[thighIndex].Model;
+            Transform shin = shinIndex >= 0 ? followed[shinIndex].Model : null;
+            Quaternion shinBefore = shin ? shin.rotation : Quaternion.identity;
+            // which side of the hips the thigh is on decides which way is inward
+            float side = Mathf.Sign(Vector3.Dot(thigh.position - modelHips.position, view.right));
+            thigh.rotation = Quaternion.AngleAxis(-side * legsInward, view.forward) * thigh.rotation;
+            if (shin)
+            {
+                shin.rotation = shinBefore;
+            }
+        }
+    }
+
+    /// <summary>The attach point of held items: where the calibration puts the diver's, moved and turned as the profile's items.offset and items.turn say (in the attach point's own frame).</summary>
+    private void FitItemAttach(PlayerModelProfile profile)
+    {
+        if (!modelAttach || Calibration == null)
+        {
+            return;
+        }
+        // one turn after the other, each about the axis as the turns before left it (x, then y, then z): Unity's Euler angles turn z first, so with x at 90 degrees y and z turned about the same axis
+        Vector3 turn = ToUnity(profile.ItemTurn);
+        itemTurn = Quaternion.AngleAxis(turn.x, Vector3.right) * Quaternion.AngleAxis(turn.y, Vector3.up) * Quaternion.AngleAxis(turn.z, Vector3.forward);
+        itemOffset = ToUnity(profile.ItemOffset);
+        modelAttachHand = modelAttach.parent;
+        // the calibrated place in the hand: what an emote holds the item at (the vanilla hand does not play it)
+        Quaternion rotation = ToUnity(Calibration.AttachRotation);
+        float inverse = Calibration.Scale > 0f ? 1f / Calibration.Scale : 1f;
+        modelAttach.localPosition = ToUnity(Calibration.AttachPosition) + rotation * itemOffset * inverse;
+        modelAttach.localRotation = rotation * itemTurn;
+        PoseItemAttach();
+    }
+
+    /// <summary>
+    /// The attach point of held items in this frame: turned exactly as the diver's (so every item sits in the hand as the game lays it out for him), as far from the model's hand as his is from his hand,
+    /// then moved and turned by the profile's items.offset and items.turn (in the frame of the diver's attach point). During an emote it stays where it last was in the model's hand, which the clip moves (the vanilla hand does not play the clip).
+    /// </summary>
+    private void PoseItemAttach()
+    {
+        if (!modelAttach || !vanillaAttach || !modelAttachHand || emote != null)
+        {
+            return;
+        }
+        Transform vanillaHand = vanillaAttach.parent;
+        Vector3 fromHand = vanillaHand ? vanillaAttach.position - vanillaHand.position : Vector3.zero;
+        Quaternion diver = vanillaAttach.rotation;
+        modelAttach.SetPositionAndRotation(modelAttachHand.position + fromHand + diver * itemOffset, diver * itemTurn);
     }
 
     /// <summary>Gives the vanilla body back what the model changed (the meshes, the animator, the items) without destroying the model.</summary>
@@ -855,7 +948,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
     internal void Pose()
     {
         PoseBones();
+        PoseLegs();
         ApplyLocalState();
+        PoseItemAttach();
+        PoseShadow();
         FollowProfile();
         PoseMask();
     }
@@ -1054,6 +1150,87 @@ public sealed class CustomPlayerModel : MonoBehaviour
         return invisible;
     }
 
+    /// <summary>A shadow-only copy of a mesh of the local model, on copies of the bones that first person hides (see <see cref="PoseShadow" />).</summary>
+    private void AddShadowCopy(SkinnedMeshRenderer source)
+    {
+        if (!isLocal || !source || hiddenBones.Length == 0)
+        {
+            return;
+        }
+        if (shadowBoneOf == null)
+        {
+            shadowBoneOf = new Dictionary<Transform, Transform>();
+            for (int i = 0; i < hiddenBones.Length; i++)
+            {
+                Transform hidden = hiddenBones[i];
+                if (!hidden || shadowBoneOf.ContainsKey(hidden))
+                {
+                    continue;
+                }
+                // the hidden bone and everything under it (parents come before their children)
+                foreach (Transform real in hidden.GetComponentsInChildren<Transform>(true))
+                {
+                    if (shadowBoneOf.ContainsKey(real))
+                    {
+                        continue;
+                    }
+                    Transform proxy = new GameObject($"Shadow_{real.name}").transform;
+                    proxy.SetParent(real == hidden ? hidden.parent : shadowBoneOf[real.parent], false);
+                    shadowBoneOf[real] = proxy;
+                    shadowBones.Add((real, proxy, real == hidden ? hiddenBoneScales[i] : real.localScale, real == hidden));
+                }
+            }
+        }
+        GameObject host = new($"Shadow_{source.name}");
+        host.transform.SetParent(source.transform.parent, false);
+        SkinnedMeshRenderer shadow = host.AddComponent<SkinnedMeshRenderer>();
+        shadow.sharedMesh = source.sharedMesh;
+        shadow.sharedMaterials = source.sharedMaterials;
+        shadow.bones = source.bones.Select(bone => bone && shadowBoneOf.TryGetValue(bone, out Transform proxy) ? proxy : bone).ToArray();
+        shadow.rootBone = source.rootBone && shadowBoneOf.TryGetValue(source.rootBone, out Transform root) ? root : source.rootBone;
+        shadow.quality = source.quality;
+        shadow.updateWhenOffscreen = true;
+        shadow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+        shadow.receiveShadows = false;
+        shadow.enabled = false;
+        shadowCopies.Add((source, shadow));
+    }
+
+    /// <summary>
+    /// The shadow of this frame: while the head is hidden (first person) the model casts none and its shadow-only copies do, on bone copies that keep the pose of the hidden bones at their own size; otherwise the
+    /// model casts its own and the copies are off.
+    /// </summary>
+    private void PoseShadow()
+    {
+        if (shadowCopies.Count == 0)
+        {
+            return;
+        }
+        bool firstPerson = headHidden;
+        if (firstPerson)
+        {
+            foreach ((Transform real, Transform proxy, Vector3 scale, bool root) in shadowBones)
+            {
+                if (!real || !proxy)
+                {
+                    continue;
+                }
+                proxy.localPosition = real.localPosition;
+                proxy.localRotation = real.localRotation;
+                proxy.localScale = root ? scale : real.localScale;
+            }
+        }
+        foreach ((SkinnedMeshRenderer source, SkinnedMeshRenderer shadow) in shadowCopies)
+        {
+            if (!source || !shadow)
+            {
+                continue;
+            }
+            source.shadowCastingMode = firstPerson ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            shadow.enabled = firstPerson && source.enabled;
+        }
+    }
+
     /// <summary>Once a second: when the profile file was saved since, the fit that can change while the model is worn (gearLift, the mask's offset, turn and size) is taken from it.</summary>
     private void FollowProfile()
     {
@@ -1072,6 +1249,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
             loaded.Profile = profile;
         }
         gearLift = profile.GearLift;
+        legsInward = profile.LegsInward;
+        FitItemAttach(profile);
         if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
         {
             maskSettings = profile.Mask;
@@ -1148,7 +1327,19 @@ public sealed class CustomPlayerModel : MonoBehaviour
         {
             return;
         }
-        if (Time.unscaledTime >= nextScanAt)
+        bool cinematic = !emoteView && Player.main && Player.main.cinematicModeActive;
+        if (cinematic != diverForCinematic)
+        {
+            diverForCinematic = cinematic;
+            foreach (Renderer vanilla in forcedOff)
+            {
+                if (vanilla)
+                {
+                    vanilla.forceRenderingOff = !cinematic;
+                }
+            }
+        }
+        if (!cinematic && Time.unscaledTime >= nextScanAt)
         {
             nextScanAt = Time.unscaledTime + FirstPersonModelRules.SCAN_INTERVAL_SECONDS;
             ScanVanilla(view);
@@ -1163,7 +1354,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
                 break;
             }
         }
-        bool show = FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
+        bool show = !cinematic && FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
         bool gear = !withoutGearRenderer || (!LocalSeatedOrInBed() && LocalWearsGear());
         if ((show != modelShown || gear != gearOn) && modelRenderers != null)
         {
@@ -1259,6 +1450,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
             return;
         }
 
+        float wantedWeight = isLocal && Player.main && Player.main.cinematicModeActive ? 0f : 1f;
+        ownPostureWeight = Mathf.MoveTowards(ownPostureWeight, wantedWeight, Time.unscaledDeltaTime * OWN_POSTURE_BLEND_PER_SECOND);
         FollowedBone[] bones = followed;
         for (int i = 0; i < bones.Length; i++)
         {
@@ -1266,9 +1459,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
             if (bones[i].CorrectsAim)
             {
                 // the stretch between two joints of the spine is turned by the upper bone in the vanilla body and by the lower one in the model: turn this bone on until its stretch points where the vanilla one does
-                Vector3 wanted = bones[i].AimInVanillaAim != Vector3.zero
-                                     ? bones[i].VanillaAim.rotation * bones[i].AimInVanillaAim
-                                     : bones[i].VanillaAim.position - bones[i].Vanilla.position;
+                Vector3 diver = bones[i].VanillaAim.position - bones[i].Vanilla.position;
+                Vector3 wanted = bones[i].AimInVanillaAim != Vector3.zero && ownPostureWeight > 0f && diver.sqrMagnitude > 1e-8f
+                                     ? Vector3.Slerp(diver.normalized, bones[i].VanillaAim.rotation * bones[i].AimInVanillaAim, ownPostureWeight)
+                                     : diver;
                 if (wanted.sqrMagnitude > 1e-8f)
                 {
                     rotation = Quaternion.FromToRotation(rotation * bones[i].LocalAim, wanted) * rotation;

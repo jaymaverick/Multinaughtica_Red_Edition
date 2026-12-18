@@ -21,6 +21,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
 
     private const string VANILLA_PDA_ATTACH = "attachL";
 
+    /// <summary>How fast the local copy goes over to the diver's posture for a cinematic and back (a third of a second each way).</summary>
+    private const float OWN_POSTURE_BLEND_PER_SECOND = 3f;
+
     private struct FollowedBone
     {
         public string Name;
@@ -104,6 +107,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private float nextProfileCheckAt;
     private Transform modelAttachHand;
     private float legsInward;
+
+    // how much of the model's own posture ("posture": "model") the spine and neck take: 1 normally; on the local copy it goes to 0 (the diver's posture) while the game plays a cinematic (getting into or out
+    // of a bed or a seat), whose camera rides on the diver's head: with the model's own posture her head is somewhere else and the camera ends up behind it
+    private float ownPostureWeight = 1f;
     private Vector3 itemOffset;
     private Quaternion itemTurn = Quaternion.identity;
 
@@ -1427,6 +1434,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
             return;
         }
 
+        float wantedWeight = isLocal && Player.main && Player.main.cinematicModeActive ? 0f : 1f;
+        ownPostureWeight = Mathf.MoveTowards(ownPostureWeight, wantedWeight, Time.unscaledDeltaTime * OWN_POSTURE_BLEND_PER_SECOND);
         FollowedBone[] bones = followed;
         for (int i = 0; i < bones.Length; i++)
         {
@@ -1434,9 +1443,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
             if (bones[i].CorrectsAim)
             {
                 // the stretch between two joints of the spine is turned by the upper bone in the vanilla body and by the lower one in the model: turn this bone on until its stretch points where the vanilla one does
-                Vector3 wanted = bones[i].AimInVanillaAim != Vector3.zero
-                                     ? bones[i].VanillaAim.rotation * bones[i].AimInVanillaAim
-                                     : bones[i].VanillaAim.position - bones[i].Vanilla.position;
+                Vector3 diver = bones[i].VanillaAim.position - bones[i].Vanilla.position;
+                Vector3 wanted = bones[i].AimInVanillaAim != Vector3.zero && ownPostureWeight > 0f && diver.sqrMagnitude > 1e-8f
+                                     ? Vector3.Slerp(diver.normalized, bones[i].VanillaAim.rotation * bones[i].AimInVanillaAim, ownPostureWeight)
+                                     : diver;
                 if (wanted.sqrMagnitude > 1e-8f)
                 {
                     rotation = Quaternion.FromToRotation(rotation * bones[i].LocalAim, wanted) * rotation;

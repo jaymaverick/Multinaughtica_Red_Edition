@@ -801,7 +801,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
         Quaternion rotation = ToUnity(Calibration.AttachRotation);
         float inverse = Calibration.Scale > 0f ? 1f / Calibration.Scale : 1f;
         modelAttach.localPosition = ToUnity(Calibration.AttachPosition) + rotation * ToUnity(profile.ItemOffset) * inverse;
-        modelAttach.localRotation = rotation * Quaternion.Euler(ToUnity(profile.ItemTurn));
+        // one turn after the other, each about the axis as the turns before left it (x, then y, then z): Unity's Euler angles turn z first, so with x at 90 degrees y and z turned about the same axis
+        Vector3 turn = ToUnity(profile.ItemTurn);
+        modelAttach.localRotation = rotation * Quaternion.AngleAxis(turn.x, Vector3.right) * Quaternion.AngleAxis(turn.y, Vector3.up) * Quaternion.AngleAxis(turn.z, Vector3.forward);
     }
 
     /// <summary>Gives the vanilla body back what the model changed (the meshes, the animator, the items) without destroying the model.</summary>

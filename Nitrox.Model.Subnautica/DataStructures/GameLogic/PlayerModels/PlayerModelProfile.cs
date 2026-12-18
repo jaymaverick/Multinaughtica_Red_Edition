@@ -91,6 +91,12 @@ public sealed class PlayerModelProfile
     /// <summary>Turns what the hand holds (degrees about the attach point's own axes: x, y, z).</summary>
     public Vector3 ItemTurn { get; private set; }
 
+    /// <summary>
+    /// Degrees each thigh is turned toward the other (negative: apart), with the shin keeping its own direction, so that the feet come in with the knees: the pose copy gives a model the diver's leg angles, which
+    /// open a gap between wider thighs. -20 to 20; 0 by default.
+    /// </summary>
+    public float LegsInward { get; private set; }
+
     /// <summary>What the hands do for this model (the starting values: the Debug commands change them while a model is tuned).</summary>
     public PlayerModelHandSettings Hands { get; private set; } = new();
 
@@ -161,6 +167,10 @@ public sealed class PlayerModelProfile
             profile.ScaleFactor = InRange(ReadFloat(scale, "factor", "scale.", found), "scale.factor", 0.2f, 5f, found);
         }
         profile.EyeHeight = InRange(ReadFloat(root, "eyeHeight", "", found), "eyeHeight", 0.3f, 3f, found);
+        if (Object(root, "legs", found) is { } legs)
+        {
+            profile.LegsInward = InRange(ReadFloat(legs, "inward", "legs.", found), "legs.inward", -20f, 20f, found) ?? 0f;
+        }
         if (Object(root, "items", found) is { } items)
         {
             profile.ItemOffset = ReadVector(items, "offset", "items.", found, 0.3f) ?? Vector3.Zero;

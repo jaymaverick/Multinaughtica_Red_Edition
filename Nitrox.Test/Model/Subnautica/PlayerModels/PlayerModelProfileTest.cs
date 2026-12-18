@@ -155,6 +155,16 @@ public class PlayerModelProfileTest
     }
 
     [TestMethod]
+    public void TheThighsCanBeTurnedInwardAFewDegrees()
+    {
+        PlayerModelProfile.Default.LegsInward.Should().Be(0f);
+        PlayerModelProfile.Parse("""{ "legs": { "inward": 4 } }""", out IReadOnlyList<string> none).LegsInward.Should().Be(4f);
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "legs": { "inward": 45 } }""", out IReadOnlyList<string> problems).LegsInward.Should().Be(0f);
+        problems.Should().ContainSingle(problem => problem.Contains("legs.inward"));
+    }
+
+    [TestMethod]
     public void HeldItemsCanBeMovedAndTurnedAgainstTheHand()
     {
         PlayerModelProfile.Default.ItemOffset.Should().Be(System.Numerics.Vector3.Zero);

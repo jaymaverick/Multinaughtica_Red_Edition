@@ -103,6 +103,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Texture2D maskPaintedTexture;
     private float nextProfileCheckAt;
     private Transform modelAttachHand;
+    private float legsInward;
     private Vector3 itemOffset;
     private Quaternion itemTurn = Quaternion.identity;
 
@@ -575,6 +576,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         trimFactors = factors.ToArray();
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
         gearLift = profile.GearLift;
+        legsInward = profile.LegsInward;
     }
 
     /// <summary>
@@ -794,6 +796,37 @@ public sealed class CustomPlayerModel : MonoBehaviour
         return moved;
     }
 
+    /// <summary>
+    /// The profile's legs.inward: each thigh turned toward the other about the body's forward axis, around the hip, and its shin turned back so that it keeps the direction the pose copy gave it (the knee and the
+    /// foot come in together, the shin does not slant). Not during an emote, whose clip poses the legs.
+    /// </summary>
+    private void PoseLegs()
+    {
+        if (legsInward == 0f || emote != null || !view || !modelHips)
+        {
+            return;
+        }
+        foreach ((string thighName, string shinName) in new[] { ("LeftUpLeg", "LeftLeg"), ("RightUpLeg", "RightLeg") })
+        {
+            int thighIndex = Array.FindIndex(followed, bone => bone.Name == thighName);
+            int shinIndex = Array.FindIndex(followed, bone => bone.Name == shinName);
+            if (thighIndex < 0 || !followed[thighIndex].Model)
+            {
+                continue;
+            }
+            Transform thigh = followed[thighIndex].Model;
+            Transform shin = shinIndex >= 0 ? followed[shinIndex].Model : null;
+            Quaternion shinBefore = shin ? shin.rotation : Quaternion.identity;
+            // which side of the hips the thigh is on decides which way is inward
+            float side = Mathf.Sign(Vector3.Dot(thigh.position - modelHips.position, view.right));
+            thigh.rotation = Quaternion.AngleAxis(-side * legsInward, view.forward) * thigh.rotation;
+            if (shin)
+            {
+                shin.rotation = shinBefore;
+            }
+        }
+    }
+
     /// <summary>The attach point of held items: where the calibration puts the diver's, moved and turned as the profile's items.offset and items.turn say (in the attach point's own frame).</summary>
     private void FitItemAttach(PlayerModelProfile profile)
     {
@@ -904,6 +937,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     internal void Pose()
     {
         PoseBones();
+        PoseLegs();
         ApplyLocalState();
         PoseItemAttach();
         PoseShadow();
@@ -1204,6 +1238,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             loaded.Profile = profile;
         }
         gearLift = profile.GearLift;
+        legsInward = profile.LegsInward;
         FitItemAttach(profile);
         if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
         {

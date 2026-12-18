@@ -102,6 +102,12 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Material maskPaintedMaterial;
     private Texture2D maskPaintedTexture;
     private float nextProfileCheckAt;
+
+    // the shadow of the local player's own model in first person: the head is hidden there by shrinking its bones, which takes it out of the shadow too, so a shadow-only copy of each mesh is drawn on copies
+    // of the hidden bones that keep their size, and the model itself casts no shadow while the head is hidden
+    private readonly List<(SkinnedMeshRenderer Source, SkinnedMeshRenderer Shadow)> shadowCopies = [];
+    private readonly List<(Transform Real, Transform Proxy, Vector3 Scale, bool Root)> shadowBones = [];
+    private Dictionary<Transform, Transform> shadowBoneOf;
     private bool headHidden;
     private bool emoteView;
     private float nextScanAt;
@@ -342,6 +348,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             worn.isLocal = true;
             worn.headHidden = true;
             worn.HideVanillaMeshesLocal(view, view.Find(NitroxClient.GameLogic.PlayerLogic.PlayerModel.PlayerEquipmentConstants.ITEM_ATTACH_POINT_GAME_OBJECT_NAME), pdaAttach);
+            worn.AddShadowCopy(worn.modelRenderer);
         }
         else
         {
@@ -438,6 +445,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
         applier.dynamic = true;
         applier.renderers = [withoutGearRenderer];
         modelRenderers = modelRenderers == null ? [withoutGearRenderer] : modelRenderers.Append(withoutGearRenderer).ToArray();
+        if (isLocal)
+        {
+            AddShadowCopy(withoutGearRenderer);
+        }
         if (owner != null)
         {
             gearOn = ShowsGear(owner.BedRoot || owner.IsSeated, owner.WornEquipment);
@@ -758,8 +769,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         GameObject attachObject = new("CustomPlayerModelItemAttach");
         modelAttach = attachObject.transform;
         modelAttach.SetParent(nodes[calibration.AttachHandNode], false);
-        modelAttach.localPosition = ToUnity(calibration.AttachPosition);
-        modelAttach.localRotation = ToUnity(calibration.AttachRotation);
+        FitItemAttach(loaded != null ? loaded.Profile : PlayerModelProfile.Default);
 
         int moved = 0;
         List<Transform> children = vanilla.Cast<Transform>().ToList();
@@ -779,6 +789,19 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         owner.SetItemAttachPoint(modelAttach);
         return moved;
+    }
+
+    /// <summary>The attach point of held items: where the calibration puts the diver's, moved and turned as the profile's items.offset and items.turn say (in the attach point's own frame).</summary>
+    private void FitItemAttach(PlayerModelProfile profile)
+    {
+        if (!modelAttach || Calibration == null)
+        {
+            return;
+        }
+        Quaternion rotation = ToUnity(Calibration.AttachRotation);
+        float inverse = Calibration.Scale > 0f ? 1f / Calibration.Scale : 1f;
+        modelAttach.localPosition = ToUnity(Calibration.AttachPosition) + rotation * ToUnity(profile.ItemOffset) * inverse;
+        modelAttach.localRotation = rotation * Quaternion.Euler(ToUnity(profile.ItemTurn));
     }
 
     /// <summary>Gives the vanilla body back what the model changed (the meshes, the animator, the items) without destroying the model.</summary>
@@ -856,6 +879,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     {
         PoseBones();
         ApplyLocalState();
+        PoseShadow();
         FollowProfile();
         PoseMask();
     }
@@ -1054,6 +1078,87 @@ public sealed class CustomPlayerModel : MonoBehaviour
         return invisible;
     }
 
+    /// <summary>A shadow-only copy of a mesh of the local model, on copies of the bones that first person hides (see <see cref="PoseShadow" />).</summary>
+    private void AddShadowCopy(SkinnedMeshRenderer source)
+    {
+        if (!isLocal || !source || hiddenBones.Length == 0)
+        {
+            return;
+        }
+        if (shadowBoneOf == null)
+        {
+            shadowBoneOf = new Dictionary<Transform, Transform>();
+            for (int i = 0; i < hiddenBones.Length; i++)
+            {
+                Transform hidden = hiddenBones[i];
+                if (!hidden || shadowBoneOf.ContainsKey(hidden))
+                {
+                    continue;
+                }
+                // the hidden bone and everything under it (parents come before their children)
+                foreach (Transform real in hidden.GetComponentsInChildren<Transform>(true))
+                {
+                    if (shadowBoneOf.ContainsKey(real))
+                    {
+                        continue;
+                    }
+                    Transform proxy = new GameObject($"Shadow_{real.name}").transform;
+                    proxy.SetParent(real == hidden ? hidden.parent : shadowBoneOf[real.parent], false);
+                    shadowBoneOf[real] = proxy;
+                    shadowBones.Add((real, proxy, real == hidden ? hiddenBoneScales[i] : real.localScale, real == hidden));
+                }
+            }
+        }
+        GameObject host = new($"Shadow_{source.name}");
+        host.transform.SetParent(source.transform.parent, false);
+        SkinnedMeshRenderer shadow = host.AddComponent<SkinnedMeshRenderer>();
+        shadow.sharedMesh = source.sharedMesh;
+        shadow.sharedMaterials = source.sharedMaterials;
+        shadow.bones = source.bones.Select(bone => bone && shadowBoneOf.TryGetValue(bone, out Transform proxy) ? proxy : bone).ToArray();
+        shadow.rootBone = source.rootBone && shadowBoneOf.TryGetValue(source.rootBone, out Transform root) ? root : source.rootBone;
+        shadow.quality = source.quality;
+        shadow.updateWhenOffscreen = true;
+        shadow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+        shadow.receiveShadows = false;
+        shadow.enabled = false;
+        shadowCopies.Add((source, shadow));
+    }
+
+    /// <summary>
+    /// The shadow of this frame: while the head is hidden (first person) the model casts none and its shadow-only copies do, on bone copies that keep the pose of the hidden bones at their own size; otherwise the
+    /// model casts its own and the copies are off.
+    /// </summary>
+    private void PoseShadow()
+    {
+        if (shadowCopies.Count == 0)
+        {
+            return;
+        }
+        bool firstPerson = headHidden;
+        if (firstPerson)
+        {
+            foreach ((Transform real, Transform proxy, Vector3 scale, bool root) in shadowBones)
+            {
+                if (!real || !proxy)
+                {
+                    continue;
+                }
+                proxy.localPosition = real.localPosition;
+                proxy.localRotation = real.localRotation;
+                proxy.localScale = root ? scale : real.localScale;
+            }
+        }
+        foreach ((SkinnedMeshRenderer source, SkinnedMeshRenderer shadow) in shadowCopies)
+        {
+            if (!source || !shadow)
+            {
+                continue;
+            }
+            source.shadowCastingMode = firstPerson ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            shadow.enabled = firstPerson && source.enabled;
+        }
+    }
+
     /// <summary>Once a second: when the profile file was saved since, the fit that can change while the model is worn (gearLift, the mask's offset, turn and size) is taken from it.</summary>
     private void FollowProfile()
     {
@@ -1072,6 +1177,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             loaded.Profile = profile;
         }
         gearLift = profile.GearLift;
+        FitItemAttach(profile);
         if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
         {
             maskSettings = profile.Mask;

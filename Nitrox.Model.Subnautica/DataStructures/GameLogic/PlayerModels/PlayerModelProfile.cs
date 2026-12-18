@@ -85,6 +85,12 @@ public sealed class PlayerModelProfile
     /// <summary>Where the whole model stands against the vanilla body in first person (metres in the frame of the body: right, up, forward).</summary>
     public Vector3 FirstPersonOffset { get; private set; }
 
+    /// <summary>Moves what the hand holds against the hand (metres: right, up, forward of the held item's attach point, the way the game holds it), for a hand that is not shaped like the diver's.</summary>
+    public Vector3 ItemOffset { get; private set; }
+
+    /// <summary>Turns what the hand holds (degrees about the attach point's own axes: x, y, z).</summary>
+    public Vector3 ItemTurn { get; private set; }
+
     /// <summary>What the hands do for this model (the starting values: the Debug commands change them while a model is tuned).</summary>
     public PlayerModelHandSettings Hands { get; private set; } = new();
 
@@ -155,6 +161,11 @@ public sealed class PlayerModelProfile
             profile.ScaleFactor = InRange(ReadFloat(scale, "factor", "scale.", found), "scale.factor", 0.2f, 5f, found);
         }
         profile.EyeHeight = InRange(ReadFloat(root, "eyeHeight", "", found), "eyeHeight", 0.3f, 3f, found);
+        if (Object(root, "items", found) is { } items)
+        {
+            profile.ItemOffset = ReadVector(items, "offset", "items.", found, 0.3f) ?? Vector3.Zero;
+            profile.ItemTurn = ReadVector(items, "turn", "items.", found, 180f) ?? Vector3.Zero;
+        }
         profile.GearLift = InRange(ReadFloat(root, "gearLift", "", found), "gearLift", -0.2f, 0.2f, found) ?? 0f;
         string? withoutGear = ReadString(root, "withoutGear", "", found, PlayerModelRules.MAX_ID_LENGTH);
         if (withoutGear != null)

@@ -155,6 +155,18 @@ public class PlayerModelProfileTest
     }
 
     [TestMethod]
+    public void HeldItemsCanBeMovedAndTurnedAgainstTheHand()
+    {
+        PlayerModelProfile.Default.ItemOffset.Should().Be(System.Numerics.Vector3.Zero);
+        PlayerModelProfile profile = PlayerModelProfile.Parse("""{ "items": { "offset": [0.01, 0, -0.02], "turn": [0, 90, 0] } }""", out IReadOnlyList<string> none);
+        none.Should().BeEmpty();
+        profile.ItemOffset.Z.Should().BeApproximately(-0.02f, 1e-6f);
+        profile.ItemTurn.Y.Should().Be(90f);
+        PlayerModelProfile.Parse("""{ "items": { "offset": [1, 0, 0] } }""", out IReadOnlyList<string> problems).ItemOffset.Should().Be(System.Numerics.Vector3.Zero);
+        problems.Should().ContainSingle(problem => problem.Contains("items.offset"));
+    }
+
+    [TestMethod]
     public void ThePostureIsTheModelsOrTheDivers()
     {
         PlayerModelProfile.Parse("""{ "posture": "model" }""", out IReadOnlyList<string> none).OwnPosture.Should().BeTrue();

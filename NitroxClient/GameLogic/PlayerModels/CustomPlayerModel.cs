@@ -98,6 +98,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
     // the pieces of the diver that the profile's mask.also brings along (the rebreather's tubes), moved with the mask
     private readonly List<(SkinnedMeshRenderer Renderer, Transform[] VanillaBones, Transform[] Proxies)> maskExtras = [];
     private static Material invisible;
+    // the mask's own painted material and texture (the profile's mask.color), destroyed with the copy
+    private Material maskPaintedMaterial;
+    private Texture2D maskPaintedTexture;
     private float nextProfileCheckAt;
     private bool headHidden;
     private bool emoteView;
@@ -834,6 +837,14 @@ public sealed class CustomPlayerModel : MonoBehaviour
         RestoreVanillaBody();
         DestroyMaterials(modelRenderer);
         DestroyMaterials(withoutGearRenderer);
+        if (maskPaintedMaterial)
+        {
+            Destroy(maskPaintedMaterial);
+        }
+        if (maskPaintedTexture)
+        {
+            Destroy(maskPaintedTexture);
+        }
         CustomPlayerModels.Forget(this);
     }
 
@@ -885,6 +896,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         maskVanillaBones = vanilla.bones;
         maskRenderer = CopyOnMaskAnchor(vanilla, out maskProxies);
         maskVanillaMaterials = vanilla.sharedMaterials;
+        string paint = settings.Color.HasValue ? PaintMask(path, new Color(settings.Color.Value.X, settings.Color.Value.Y, settings.Color.Value.Z)) : "";
         ApplyMaskMaterials();
         List<string> extras = [];
         foreach (string extraPath in settings.Also)
@@ -903,8 +915,74 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         PoseMask();
         string materials = string.Join(", ", vanilla.sharedMaterials.Select((material, i) => $"{i}: {(material ? $"{material.name} ({material.shader.name})" : "none")}{(MaskHides(i, material) ? " hidden" : "")}"));
-        return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}{(extras.Count > 0 ? $"; {string.Join(", ", extras)}" : "")}";
+        return $"'{vanilla.name}' with {vanilla.sharedMesh.subMeshCount} parts, materials {materials}{paint}{(extras.Count > 0 ? $"; {string.Join(", ", extras)}" : "")}";
     }
+
+    /// <summary>
+    /// The profile's mask.color: the first material of the mask gets its own copy of the texture, painted from the unpainted one (the local body prototype's, which the player's colour never touches) where the
+    /// game paints the player's colour (the hues 0 to 25 degrees, greys left out), with the hue and saturation of the colour and the brightness scaled so that the painted part comes out as bright as the colour on average.
+    /// </summary>
+    private string PaintMask(string path, Color color)
+    {
+        if (maskVanillaMaterials.Length == 0 || !maskVanillaMaterials[0])
+        {
+            return ", mask.color: no material to paint";
+        }
+        Material vanillaMaterial = maskVanillaMaterials[0];
+        Texture2D source = vanillaMaterial.mainTexture as Texture2D;
+        GameObject prototype = NitroxServiceLocator.LocateService<LocalPlayer>().BodyPrototype;
+        Transform prototypeMask = prototype ? prototype.transform.Find($"player_view/{path}") : null;
+        SkinnedMeshRenderer prototypeRenderer = prototypeMask ? prototypeMask.GetComponent<SkinnedMeshRenderer>() : null;
+        Texture2D unpainted = prototypeRenderer && prototypeRenderer.sharedMaterial ? prototypeRenderer.sharedMaterial.mainTexture as Texture2D : null;
+        if (unpainted)
+        {
+            source = unpainted;
+        }
+        if (!source)
+        {
+            return ", mask.color: the mask has no texture";
+        }
+        maskPaintedTexture = NitroxClient.Extensions.RendererExtensions.Clone(source);
+        Color[] pixels = maskPaintedTexture.GetPixels();
+        Color.RGBToHSV(color, out float hue, out float saturation, out float value);
+        float brightness = 0f;
+        int painted = 0;
+        foreach (Color pixel in pixels)
+        {
+            Color.RGBToHSV(pixel, out float h, out float s, out float v);
+            if (Paintable(h, s))
+            {
+                brightness += v;
+                painted++;
+            }
+        }
+        float scale = painted > 0 && brightness > 0f ? value / (brightness / painted) : 1f;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            Color.RGBToHSV(pixels[i], out float h, out float s, out float v);
+            if (Paintable(h, s))
+            {
+                Color recoloured = Color.HSVToRGB(hue, saturation, Mathf.Clamp01(v * scale));
+                recoloured.a = pixels[i].a;
+                pixels[i] = recoloured;
+            }
+        }
+        maskPaintedTexture.SetPixels(pixels);
+        maskPaintedTexture.Apply();
+        maskPaintedMaterial = new Material(vanillaMaterial) { name = $"{vanillaMaterial.name}_painted" };
+        bool specIsMain = maskPaintedMaterial.HasProperty("_SpecTex") && maskPaintedMaterial.GetTexture("_SpecTex") == vanillaMaterial.mainTexture;
+        maskPaintedMaterial.mainTexture = maskPaintedTexture;
+        if (specIsMain)
+        {
+            maskPaintedMaterial.SetTexture("_SpecTex", maskPaintedTexture);
+        }
+        maskVanillaMaterials = (Material[])maskVanillaMaterials.Clone();
+        maskVanillaMaterials[0] = maskPaintedMaterial;
+        return $", painted {painted} of {pixels.Length} pixels of '{source.name}'";
+    }
+
+    /// <summary>The pixels the game paints in the player's colour (hues 0 to 25 degrees), less the greys (no hue to speak of), which keep their own colour.</summary>
+    private static bool Paintable(float hue, float saturation) => hue <= 25f / 360f && saturation >= 0.15f;
 
     /// <summary>A second renderer of a vanilla mesh, skinned to copies of its bones under the mask's anchor (posed by <see cref="PoseMask" />).</summary>
     private SkinnedMeshRenderer CopyOnMaskAnchor(SkinnedMeshRenderer vanilla, out Transform[] proxies)

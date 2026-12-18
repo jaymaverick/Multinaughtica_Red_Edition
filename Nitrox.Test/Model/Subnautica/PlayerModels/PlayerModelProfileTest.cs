@@ -139,6 +139,14 @@ public class PlayerModelProfileTest
         PlayerModelProfile.Parse("""{ "mask": { "hide": ["0", "face"] } }""", out none).Mask!.Hide.Should().Equal("0", "face");
         none.Should().BeEmpty();
         mask.Also.Should().BeEmpty();
+        mask.Color.Should().BeNull();
+        System.Numerics.Vector3 color = PlayerModelProfile.Parse("""{ "mask": { "color": "#4E2728" } }""", out none).Mask!.Color!.Value;
+        none.Should().BeEmpty();
+        color.X.Should().BeApproximately(0x4E / 255f, 1e-6f);
+        color.Y.Should().BeApproximately(0x27 / 255f, 1e-6f);
+        color.Z.Should().BeApproximately(0x28 / 255f, 1e-6f);
+        PlayerModelProfile.Parse("""{ "mask": { "color": "red" } }""", out IReadOnlyList<string> colorProblems).Mask!.Color.Should().BeNull();
+        colorProblems.Should().ContainSingle(problem => problem.Contains("mask.color"));
         PlayerModelProfile.Parse("""{ "mask": { "also": ["male_geo/scubaSuit/scuba_vest/scuba_breatherTubes"] } }""", out none).Mask!.Also.Should().Equal("male_geo/scubaSuit/scuba_vest/scuba_breatherTubes");
         none.Should().BeEmpty();
 

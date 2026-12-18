@@ -102,6 +102,9 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Material maskPaintedMaterial;
     private Texture2D maskPaintedTexture;
     private float nextProfileCheckAt;
+    private Transform modelAttachHand;
+    private Vector3 itemOffset;
+    private Quaternion itemTurn = Quaternion.identity;
 
     // the shadow of the local player's own model in first person: the head is hidden there by shrinking its bones, which takes it out of the shadow too, so a shadow-only copy of each mesh is drawn on copies
     // of the hidden bones that keep their size, and the model itself casts no shadow while the head is hidden
@@ -798,12 +801,33 @@ public sealed class CustomPlayerModel : MonoBehaviour
         {
             return;
         }
-        Quaternion rotation = ToUnity(Calibration.AttachRotation);
-        float inverse = Calibration.Scale > 0f ? 1f / Calibration.Scale : 1f;
-        modelAttach.localPosition = ToUnity(Calibration.AttachPosition) + rotation * ToUnity(profile.ItemOffset) * inverse;
         // one turn after the other, each about the axis as the turns before left it (x, then y, then z): Unity's Euler angles turn z first, so with x at 90 degrees y and z turned about the same axis
         Vector3 turn = ToUnity(profile.ItemTurn);
-        modelAttach.localRotation = rotation * Quaternion.AngleAxis(turn.x, Vector3.right) * Quaternion.AngleAxis(turn.y, Vector3.up) * Quaternion.AngleAxis(turn.z, Vector3.forward);
+        itemTurn = Quaternion.AngleAxis(turn.x, Vector3.right) * Quaternion.AngleAxis(turn.y, Vector3.up) * Quaternion.AngleAxis(turn.z, Vector3.forward);
+        itemOffset = ToUnity(profile.ItemOffset);
+        modelAttachHand = modelAttach.parent;
+        // the calibrated place in the hand: what an emote holds the item at (the vanilla hand does not play it)
+        Quaternion rotation = ToUnity(Calibration.AttachRotation);
+        float inverse = Calibration.Scale > 0f ? 1f / Calibration.Scale : 1f;
+        modelAttach.localPosition = ToUnity(Calibration.AttachPosition) + rotation * itemOffset * inverse;
+        modelAttach.localRotation = rotation * itemTurn;
+        PoseItemAttach();
+    }
+
+    /// <summary>
+    /// The attach point of held items in this frame: turned exactly as the diver's (so every item sits in the hand as the game lays it out for him), as far from the model's hand as his is from his hand,
+    /// then moved and turned by the profile's items.offset and items.turn (in the frame of the diver's attach point). During an emote it stays where it last was in the model's hand, which the clip moves (the vanilla hand does not play the clip).
+    /// </summary>
+    private void PoseItemAttach()
+    {
+        if (!modelAttach || !vanillaAttach || !modelAttachHand || emote != null)
+        {
+            return;
+        }
+        Transform vanillaHand = vanillaAttach.parent;
+        Vector3 fromHand = vanillaHand ? vanillaAttach.position - vanillaHand.position : Vector3.zero;
+        Quaternion diver = vanillaAttach.rotation;
+        modelAttach.SetPositionAndRotation(modelAttachHand.position + fromHand + diver * itemOffset, diver * itemTurn);
     }
 
     /// <summary>Gives the vanilla body back what the model changed (the meshes, the animator, the items) without destroying the model.</summary>
@@ -881,6 +905,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     {
         PoseBones();
         ApplyLocalState();
+        PoseItemAttach();
         PoseShadow();
         FollowProfile();
         PoseMask();

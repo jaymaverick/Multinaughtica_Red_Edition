@@ -108,6 +108,10 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private Transform modelAttachHand;
     private float legsInward;
 
+    // the local copy hands the view back to the diver while the game plays a cinematic (getting into or out of a bed or a seat): its camera rides on the diver's head, which the model's head is not where
+    // the camera expects, so the local player sees the diver himself for those few seconds (the other players go on seeing the model)
+    private bool diverForCinematic;
+
     // how much of the model's own posture ("posture": "model") the spine and neck take: 1 normally; on the local copy it goes to 0 (the diver's posture) while the game plays a cinematic (getting into or out
     // of a bed or a seat), whose camera rides on the diver's head: with the model's own posture her head is somewhere else and the camera ends up behind it
     private float ownPostureWeight = 1f;
@@ -1323,7 +1327,19 @@ public sealed class CustomPlayerModel : MonoBehaviour
         {
             return;
         }
-        if (Time.unscaledTime >= nextScanAt)
+        bool cinematic = !emoteView && Player.main && Player.main.cinematicModeActive;
+        if (cinematic != diverForCinematic)
+        {
+            diverForCinematic = cinematic;
+            foreach (Renderer vanilla in forcedOff)
+            {
+                if (vanilla)
+                {
+                    vanilla.forceRenderingOff = !cinematic;
+                }
+            }
+        }
+        if (!cinematic && Time.unscaledTime >= nextScanAt)
         {
             nextScanAt = Time.unscaledTime + FirstPersonModelRules.SCAN_INTERVAL_SECONDS;
             ScanVanilla(view);
@@ -1338,7 +1354,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
                 break;
             }
         }
-        bool show = FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
+        bool show = !cinematic && FirstPersonModelRules.Shown(emoteView, view.gameObject.activeInHierarchy, view.lossyScale.y, anyVanillaOn);
         bool gear = !withoutGearRenderer || (!LocalSeatedOrInBed() && LocalWearsGear());
         if ((show != modelShown || gear != gearOn) && modelRenderers != null)
         {

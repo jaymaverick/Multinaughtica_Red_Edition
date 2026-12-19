@@ -97,6 +97,12 @@ public sealed class PlayerModelProfile
     /// </summary>
     public float LegsInward { get; private set; }
 
+    /// <summary>Degrees the feet are tipped toes-up (negative: toes down) after the pose copy, about the body's left-right axis; the toes go with them. -45 to 45; 0 by default.</summary>
+    public float FeetUp { get; private set; }
+
+    /// <summary>Degrees the toes alone are bent up (negative: down). -45 to 45; 0 by default.</summary>
+    public float ToesUp { get; private set; }
+
     /// <summary>What the hands do for this model (the starting values: the Debug commands change them while a model is tuned).</summary>
     public PlayerModelHandSettings Hands { get; private set; } = new();
 
@@ -170,6 +176,8 @@ public sealed class PlayerModelProfile
         if (Object(root, "legs", found) is { } legs)
         {
             profile.LegsInward = InRange(ReadFloat(legs, "inward", "legs.", found), "legs.inward", -20f, 20f, found) ?? 0f;
+            profile.FeetUp = InRange(ReadFloat(legs, "feet", "legs.", found), "legs.feet", -45f, 45f, found) ?? 0f;
+            profile.ToesUp = InRange(ReadFloat(legs, "toes", "legs.", found), "legs.toes", -45f, 45f, found) ?? 0f;
         }
         if (Object(root, "items", found) is { } items)
         {

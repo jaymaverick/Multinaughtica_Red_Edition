@@ -107,6 +107,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private float nextProfileCheckAt;
     private Transform modelAttachHand;
     private float legsInward;
+    private float feetUp;
+    private float toesUp;
 
     // the local copy hands the view back to the diver while the game plays a cinematic (getting into or out of a bed or a seat): its camera rides on the diver's head, which the model's head is not where
     // the camera expects, so the local player sees the diver himself for those few seconds (the other players go on seeing the model)
@@ -588,6 +590,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
         gearLift = profile.GearLift;
         legsInward = profile.LegsInward;
+        feetUp = profile.FeetUp;
+        toesUp = profile.ToesUp;
     }
 
     /// <summary>
@@ -813,29 +817,47 @@ public sealed class CustomPlayerModel : MonoBehaviour
     /// </summary>
     private void PoseLegs()
     {
-        if (legsInward == 0f || emote != null || !view || !modelHips)
+        if ((legsInward == 0f && feetUp == 0f && toesUp == 0f) || emote != null || !view || !modelHips)
         {
             return;
         }
-        foreach ((string thighName, string shinName) in new[] { ("LeftUpLeg", "LeftLeg"), ("RightUpLeg", "RightLeg") })
+        foreach ((string thighName, string shinName, string footName, string toeName) in new[] { ("LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"), ("RightUpLeg", "RightLeg", "RightFoot", "RightToeBase") })
         {
-            int thighIndex = Array.FindIndex(followed, bone => bone.Name == thighName);
-            int shinIndex = Array.FindIndex(followed, bone => bone.Name == shinName);
-            if (thighIndex < 0 || !followed[thighIndex].Model)
+            Transform thigh = FollowedModel(thighName);
+            Transform shin = FollowedModel(shinName);
+            Transform foot = FollowedModel(footName);
+            Transform toe = FollowedModel(toeName);
+            if (thigh && legsInward != 0f)
             {
-                continue;
+                Quaternion shinBefore = shin ? shin.rotation : Quaternion.identity;
+                // which side of the hips the thigh is on decides which way is inward
+                float side = Mathf.Sign(Vector3.Dot(thigh.position - modelHips.position, view.right));
+                thigh.rotation = Quaternion.AngleAxis(-side * legsInward, view.forward) * thigh.rotation;
+                if (shin)
+                {
+                    shin.rotation = shinBefore;
+                }
             }
-            Transform thigh = followed[thighIndex].Model;
-            Transform shin = shinIndex >= 0 ? followed[shinIndex].Model : null;
-            Quaternion shinBefore = shin ? shin.rotation : Quaternion.identity;
-            // which side of the hips the thigh is on decides which way is inward
-            float side = Mathf.Sign(Vector3.Dot(thigh.position - modelHips.position, view.right));
-            thigh.rotation = Quaternion.AngleAxis(-side * legsInward, view.forward) * thigh.rotation;
-            if (shin)
+            // toes up is a turn about the body's right axis by a negative angle (a positive one turns forward toward down)
+            Quaternion toeBefore = toe ? toe.rotation : Quaternion.identity;
+            if (foot && feetUp != 0f)
             {
-                shin.rotation = shinBefore;
+                Quaternion tip = Quaternion.AngleAxis(-feetUp, view.right);
+                foot.rotation = tip * foot.rotation;
+                toeBefore = tip * toeBefore;
+            }
+            if (toe)
+            {
+                toe.rotation = toesUp != 0f ? Quaternion.AngleAxis(-toesUp, view.right) * toeBefore : toeBefore;
             }
         }
+    }
+
+    /// <summary>The model's bone that follows the vanilla bone pair of this Mixamo name, null when it does not follow one.</summary>
+    private Transform FollowedModel(string name)
+    {
+        int index = Array.FindIndex(followed, bone => bone.Name == name);
+        return index >= 0 ? followed[index].Model : null;
     }
 
     /// <summary>The attach point of held items: where the calibration puts the diver's, moved and turned as the profile's items.offset and items.turn say (in the attach point's own frame).</summary>
@@ -1250,6 +1272,8 @@ public sealed class CustomPlayerModel : MonoBehaviour
         }
         gearLift = profile.GearLift;
         legsInward = profile.LegsInward;
+        feetUp = profile.FeetUp;
+        toesUp = profile.ToesUp;
         FitItemAttach(profile);
         if (maskRenderer && profile.Mask != null && profile.Mask.From == maskSettings.From)
         {

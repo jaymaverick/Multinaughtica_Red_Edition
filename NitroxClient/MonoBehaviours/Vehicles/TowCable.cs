@@ -25,6 +25,12 @@ public class TowCable : MonoBehaviour
     private Transform towedRoot;
     private float nextResolve;
     private float createdAt;
+    private LiveMixin towedLive;
+    private Vehicle towedVehicle;
+    private readonly TowDamageWatch damageWatch = new();
+
+    /// <summary>A short warning of the game's own Cyclops interface (not the Cyclops' voice: its lines are about its own hull), played only for the local player.</summary>
+    private const string DAMAGE_ALERT_SOUND = "event:/sub/cyclops/interface_popup";
 
     /// <summary>True while the cable is drawn (both vehicles are known and a material was found).</summary>
     public bool Visible => line && line.enabled;
@@ -116,6 +122,45 @@ public class TowCable : MonoBehaviour
             line.SetPosition(i, point);
         }
         line.enabled = line.sharedMaterial;
+        WatchTowedHealth();
+    }
+
+    /// <summary>
+    /// Every client watches the health of the towed vehicle (it is synced to everybody), and a player aboard the tower (in the Cyclops, or piloting the towing Seamoth) hears when it takes damage: nobody sits
+    /// in a towed vehicle, so nobody would hear its own alarm (<see cref="TowDamageWatch" />).
+    /// </summary>
+    private void WatchTowedHealth()
+    {
+        if (!towedLive || towedLive.maxHealth <= 0f)
+        {
+            return;
+        }
+        TowDamageAlert alert = damageWatch.Update(towedLive.health / towedLive.maxHealth, Time.time);
+        if (alert == TowDamageAlert.None || !IsLocalPlayerAboardTower())
+        {
+            return;
+        }
+        string name = towedVehicle ? towedVehicle.GetName() : null;
+        Log.InGame(TowDamageWatch.Text(alert, name));
+        Log.Info($"[VehicleUpgrades] tow: the towed {name} ({tow.TowedId}) took damage, health {towedLive.health:F0}/{towedLive.maxHealth:F0}, alert {alert}");
+        if (Player.main)
+        {
+            FMODEmitterController.PlayEventOneShot(DAMAGE_ALERT_SOUND, 20f, Player.main.transform.position);
+        }
+    }
+
+    private bool IsLocalPlayerAboardTower()
+    {
+        Player player = Player.main;
+        if (!player || !tower)
+        {
+            return false;
+        }
+        if (tower is SubRoot cyclops)
+        {
+            return player.currentSub == cyclops;
+        }
+        return tower is Vehicle vehicle && player.GetVehicle() == vehicle;
     }
 
     private void Resolve()
@@ -128,6 +173,8 @@ public class TowCable : MonoBehaviour
         if (!towedRoot && NitroxEntity.TryGetObjectFrom(tow.TowedId, out GameObject towedObject))
         {
             towedRoot = towedObject.transform;
+            towedVehicle = towedObject.GetComponent<Vehicle>();
+            towedLive = towedVehicle ? towedVehicle.liveMixin : towedObject.GetComponent<LiveMixin>();
         }
     }
 }

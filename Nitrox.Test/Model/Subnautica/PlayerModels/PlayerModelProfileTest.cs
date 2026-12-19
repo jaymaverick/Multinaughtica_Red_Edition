@@ -110,6 +110,16 @@ public class PlayerModelProfileTest
     }
 
     [TestMethod]
+    public void TheBodyCanBeMovedAFewCentimetresOntoTheTurningPoint()
+    {
+        PlayerModelProfile.Default.Offset.Should().Be(System.Numerics.Vector3.Zero);
+        PlayerModelProfile.Parse("""{ "offset": [0, 0, -0.08] }""", out IReadOnlyList<string> none).Offset.Z.Should().BeApproximately(-0.08f, 1e-6f);
+        none.Should().BeEmpty();
+        PlayerModelProfile.Parse("""{ "offset": [0, 0, 2] }""", out IReadOnlyList<string> problems).Offset.Should().Be(System.Numerics.Vector3.Zero);
+        problems.Should().ContainSingle(problem => problem.Contains("offset"));
+    }
+
+    [TestMethod]
     public void TheGearLiftIsAFewCentimetresAtMost()
     {
         PlayerModelProfile.Default.GearLift.Should().Be(0f);

@@ -82,6 +82,9 @@ public sealed class PlayerModelProfile
     /// <summary>Bones that are made smaller in first person (a shoulder pad that comes within the near clip of the camera): the bone, and the factor of its size.</summary>
     public IReadOnlyDictionary<string, float> Trims { get; private set; } = new Dictionary<string, float>();
 
+    /// <summary>Where the whole model stands against the vanilla body, outside first person (metres in the frame of the body: right, up, forward): puts the middle of a model's body on the point the diver turns about.</summary>
+    public Vector3 Offset { get; private set; }
+
     /// <summary>Where the whole model stands against the vanilla body in first person (metres in the frame of the body: right, up, forward).</summary>
     public Vector3 FirstPersonOffset { get; private set; }
 
@@ -184,6 +187,7 @@ public sealed class PlayerModelProfile
             profile.ItemOffset = ReadVector(items, "offset", "items.", found, 0.3f) ?? Vector3.Zero;
             profile.ItemTurn = ReadVector(items, "turn", "items.", found, 180f) ?? Vector3.Zero;
         }
+        profile.Offset = ReadVector(root, "offset", "", found, 0.3f) ?? Vector3.Zero;
         profile.GearLift = InRange(ReadFloat(root, "gearLift", "", found), "gearLift", -0.2f, 0.2f, found) ?? 0f;
         string? withoutGear = ReadString(root, "withoutGear", "", found, PlayerModelRules.MAX_ID_LENGTH);
         if (withoutGear != null)

@@ -86,6 +86,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
     private float[] trimFactors = Array.Empty<float>();
     private Vector3 firstPersonOffset;
     private float gearLift;
+    private Vector3 bodyOffset;
 
     // the diver's own glass mask on the model's head (the profile's mask): the game's mesh, skinned to copies of the vanilla bones that are kept, each frame, where they are against the vanilla head, but around the model's head
     private SkinnedMeshRenderer maskRenderer;
@@ -589,6 +590,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         trimFactors = factors.ToArray();
         firstPersonOffset = ToUnity(profile.FirstPersonOffset);
         gearLift = profile.GearLift;
+        bodyOffset = ToUnity(profile.Offset);
         legsInward = profile.LegsInward;
         feetUp = profile.FeetUp;
         toesUp = profile.ToesUp;
@@ -1271,6 +1273,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
             loaded.Profile = profile;
         }
         gearLift = profile.GearLift;
+        bodyOffset = ToUnity(profile.Offset);
         legsInward = profile.LegsInward;
         feetUp = profile.FeetUp;
         toesUp = profile.ToesUp;
@@ -1284,7 +1287,7 @@ public sealed class CustomPlayerModel : MonoBehaviour
         {
             Log.Info($"[PlayerModels] the mask of '{modelId}' was added, removed or changed its source: that takes effect when the model is put on again");
         }
-        Log.Info($"[PlayerModels] '{modelId}' now has gearLift {gearLift:F3}{(maskRenderer ? $", mask offset {maskSettings.Offset}, turn {maskSettings.Turn}, scale {maskSettings.Scale:F2}" : "")}");
+        Log.Info($"[PlayerModels] '{modelId}' now has offset {bodyOffset}, gearLift {gearLift:F3}{(maskRenderer ? $", mask offset {maskSettings.Offset}, turn {maskSettings.Turn}, scale {maskSettings.Scale:F2}" : "")}");
     }
 
     /// <summary>The mask of this frame: on the model's head as it is on the vanilla head, moved, turned and sized as the profile says; drawn while the model with gear is, and not in first person.</summary>
@@ -1454,6 +1457,11 @@ public sealed class CustomPlayerModel : MonoBehaviour
                 rootPosition = Vector3.Lerp(rootPosition, emotePosition, emoteBlend);
                 rootRotation = Quaternion.Slerp(rootRotation, emoteRotation, emoteBlend);
             }
+        }
+        if (bodyOffset != Vector3.zero && !(isLocal && headHidden))
+        {
+            // the profile moves the model so that the middle of its body is on the point the diver turns about (first person has its own offset)
+            rootPosition += rootRotation * bodyOffset;
         }
         if (gearLift != 0f && gearOn)
         {

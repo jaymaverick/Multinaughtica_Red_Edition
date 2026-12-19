@@ -1,3 +1,5 @@
+using System;
+
 namespace NitroxClient.GameLogic.VehicleUpgrades;
 
 /// <summary>What the players aboard a tower hear about the health of the vehicle it tows (<see cref="TowDamageWatch" />).</summary>
@@ -91,6 +93,16 @@ public sealed class TowDamageWatch
             return TowDamageAlert.Hit;
         }
         return TowDamageAlert.None;
+    }
+
+    /// <summary>Whole percent of the full hull, rounded up so that a vehicle that is still alive never reads 0%, and clamped to 0..100.</summary>
+    public static int Percent(float health, float maxHealth)
+    {
+        if (!(maxHealth > 0f) || !(health > 0f))
+        {
+            return 0;
+        }
+        return Math.Min(100, (int)Math.Ceiling(health / maxHealth * 100f - 0.0001f));
     }
 
     /// <summary>The line on the screen for an alert about the towed vehicle <paramref name="vehicleName" />; null for none.</summary>

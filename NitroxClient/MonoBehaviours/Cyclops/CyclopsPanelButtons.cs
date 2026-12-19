@@ -94,7 +94,9 @@ public class CyclopsPanelButtons : MonoBehaviour
         {
             string towed = VehicleTows.TowedName(cyclops);
             tow.SetLit(towed != null);
-            tow.HoverText = towed == null ? Language.main.Get("Nitrox_TowHoverReady") : string.Format(Language.main.Get("Nitrox_TowHoverTowing"), towed);
+            tow.HoverText = towed == null ? Language.main.Get("Nitrox_TowHoverReady") :
+                            VehicleTows.TryGetTowedHealthPercent(cyclops, out int hull) ? string.Format(Language.main.Get("Nitrox_TowHoverTowingHealth"), towed, hull) :
+                            string.Format(Language.main.Get("Nitrox_TowHoverTowing"), towed);
             tow.HoverHint = Language.main.Get(towed == null ? "Nitrox_TowHintHook" : "Nitrox_TowHintLetGo");
         }
     }

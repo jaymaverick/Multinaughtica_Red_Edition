@@ -88,4 +88,17 @@ public class TowDamageWatchTest
         Text(TowDamageAlert.Quarter, null).Should().Be("Tow hook: the towed vehicle is at 25% hull!");
         Text(TowDamageAlert.None, "MERMAID").Should().BeNull();
     }
+
+    [TestMethod]
+    public void ThePercentIsWholeAndNeverZeroWhileAlive()
+    {
+        Percent(200f, 200f).Should().Be(100);
+        Percent(100f, 200f).Should().Be(50);
+        Percent(0.5f, 200f).Should().Be(1);
+        Percent(0f, 200f).Should().Be(0);
+        Percent(250f, 200f).Should().Be(100);
+        Percent(-5f, 200f).Should().Be(0);
+        Percent(50f, 0f).Should().Be(0);
+        Percent(49.9f, 100f).Should().Be(50);
+    }
 }

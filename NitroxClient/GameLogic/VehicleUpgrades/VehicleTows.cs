@@ -180,6 +180,19 @@ public static class VehicleTows
         return towed.GetName();
     }
 
+    /// <summary>The health of the vehicle the Seamoth or Cyclops tows, in whole percent of its full hull (for the hover text of the Cyclops' tow button); false when it tows nothing.</summary>
+    public static bool TryGetTowedHealthPercent(Component tower, out int percent)
+    {
+        percent = 0;
+        if (!tower.TryGetNitroxId(out NitroxId id) || !towedByTower.TryGetValue(id, out NitroxId towedId) || !NitroxEntity.TryGetComponentFrom(towedId, out Vehicle towed) || !towed || !towed.liveMixin ||
+            towed.liveMixin.maxHealth <= 0f)
+        {
+            return false;
+        }
+        percent = TowDamageWatch.Percent(towed.liveMixin.health, towed.liveMixin.maxHealth);
+        return true;
+    }
+
     public static bool HasCyclopsHook(SubRoot cyclops)
     {
         return cyclops && cyclops.isCyclops && cyclops.upgradeConsole && cyclops.upgradeConsole.modules != null && cyclops.upgradeConsole.modules.GetCount(CyclopsHookTech) > 0;

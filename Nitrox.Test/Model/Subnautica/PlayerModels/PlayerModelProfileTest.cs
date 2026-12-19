@@ -160,6 +160,10 @@ public class PlayerModelProfileTest
         PlayerModelProfile.Default.LegsInward.Should().Be(0f);
         PlayerModelProfile.Parse("""{ "legs": { "inward": 4 } }""", out IReadOnlyList<string> none).LegsInward.Should().Be(4f);
         none.Should().BeEmpty();
+        PlayerModelProfile legs = PlayerModelProfile.Parse("""{ "legs": { "feet": 15, "toes": -5 } }""", out none);
+        none.Should().BeEmpty();
+        legs.FeetUp.Should().Be(15f);
+        legs.ToesUp.Should().Be(-5f);
         PlayerModelProfile.Parse("""{ "legs": { "inward": 45 } }""", out IReadOnlyList<string> problems).LegsInward.Should().Be(0f);
         problems.Should().ContainSingle(problem => problem.Contains("legs.inward"));
     }

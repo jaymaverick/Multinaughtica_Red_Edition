@@ -29,8 +29,8 @@ public class TowCable : MonoBehaviour
     private Vehicle towedVehicle;
     private readonly TowDamageWatch damageWatch = new();
 
-    /// <summary>A short warning of the game's own Cyclops interface (not the Cyclops' voice: its lines are about its own hull), played only for the local player.</summary>
-    private const string DAMAGE_ALERT_SOUND = "event:/sub/cyclops/interface_popup";
+    /// <summary>The game's own Seamoth hull breach warning (chosen by ear in the sound debugger), played only for the local player.</summary>
+    private const string DAMAGE_ALERT_SOUND = "event:/sub/seamoth/hull_breach_warning";
 
     /// <summary>True while the cable is drawn (both vehicles are known and a material was found).</summary>
     public bool Visible => line && line.enabled;

@@ -38,6 +38,8 @@ public sealed partial class VehicleDockingBay_OnTriggerEnter : NitroxPatch, IDyn
             RiderBars.OnVehicleGone(interpolatingVehicle, RiderReleaseReason.Docked);
             VehicleTows.OnDocking(interpolatingVehicle);
             Resolve<IPacketSender>().Send(new VehicleDocking(vehicleId, dockId, Resolve<IMultiplayerSession>().Reservation.SessionId));
+            string dockOwner = __instance.transform.parent ? __instance.transform.parent.name : __instance.name;
+            Log.Info($"[Docking] {interpolatingVehicle.GetType().Name} {vehicleId} starts docking in {dockOwner} (dock {dockId}), pilot on board: {(Player.main && Player.main.GetVehicle() == interpolatingVehicle)}");
         }
     }
 }

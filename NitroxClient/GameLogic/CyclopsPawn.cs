@@ -102,8 +102,25 @@ public class CyclopsPawn
         }
     }
 
+    /// <summary>
+    ///     The pawn and the body are one frame apart at most (<see cref="MaintainPosition" /> puts the body on the pawn every frame): a local body this far (meters) from its pawn was put there by the
+    ///     game itself (getting out of a vehicle docked in the Cyclops, a warp), and the pawn goes to the body instead of pulling it back.
+    /// </summary>
+    private const float GAME_PLACED_DISTANCE = 1f;
+
     public void MaintainPosition()
     {
+        if (isLocalPlayer && RealObject.transform.parent == realCyclopsTransform)
+        {
+            float apart = Vector3.Distance(RealObject.transform.localPosition, Handle.transform.localPosition);
+            if (apart > GAME_PLACED_DISTANCE)
+            {
+                Log.Info($"[PassengerHeight] {player.PlayerName} (own body): the game put the body {apart:F2} m from its pawn in the Cyclops (body hull-local {RealObject.transform.localPosition.ToString("F2")}, pawn {Handle.transform.localPosition.ToString("F2")}): the pawn is moved to the body");
+                SetReference();
+                return;
+            }
+        }
+
         RealObject.transform.localPosition = Handle.transform.localPosition;
         RealObject.transform.rotation = realCyclopsTransform.rotation;
         if (!isLocalPlayer)

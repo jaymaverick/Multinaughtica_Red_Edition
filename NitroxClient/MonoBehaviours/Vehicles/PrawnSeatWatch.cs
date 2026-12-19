@@ -107,7 +107,7 @@ public class PrawnSeatWatch : MonoBehaviour
     {
         if (!StillPiloting())
         {
-            Log.Info($"{TAG} {who} is out of {suitId} after {Time.time - startedAt:F1} s: worst view turn {worstViewTurn:F0} degrees, worst distance from the seat {worstSeatDistance:F2} m, worst turn from the seat {worstSeatTurn:F0} degrees, the problems changed {problemChanges} times");
+            Log.Info($"{TAG} {who} is out of {suitId} after {Time.time - startedAt:F1} s: worst view turn {worstViewTurn:F0} degrees, worst distance from the seat {worstSeatDistance:F2} m, worst turn from the seat {worstSeatTurn:F0} degrees, the problems changed {problemChanges} times; {WhereAfterExit()}");
             Destroy(this);
             return;
         }
@@ -145,6 +145,26 @@ public class PrawnSeatWatch : MonoBehaviour
             problemChanges++;
             Log.Info($"{TAG} {who} in {suitId}, {since:F1} s after getting in, the problems changed: {description}");
         }
+    }
+
+    /// <summary>Where the pilot is right after getting out, and whether the suit is docked (getting out of a suit docked in a Cyclops puts the player in the Cyclops).</summary>
+    private string WhereAfterExit()
+    {
+        string docked = exosuit ? exosuit.docked.ToString() : "suit gone";
+        if (remote == null)
+        {
+            Player player = Player.main;
+            if (!player)
+            {
+                return $"suit docked {docked}";
+            }
+            string sub = player.currentSub ? player.currentSub.name : "none";
+            Vector3 local = player.currentSub ? player.currentSub.transform.InverseTransformPoint(player.transform.position) : player.transform.position;
+            return $"suit docked {docked}, the player is in sub {sub} at {local.ToString("F2")} ({(player.currentSub ? "hull-local" : "world")}), mode {player.GetMode()}";
+        }
+        string remoteSub = remote.SubRoot ? remote.SubRoot.name : "none";
+        string body = remote.Body ? remote.Body.transform.position.ToString("F1") : "no body";
+        return $"suit docked {docked}, the copy is in sub {remoteSub}, body world {body}";
     }
 
     /// <summary>

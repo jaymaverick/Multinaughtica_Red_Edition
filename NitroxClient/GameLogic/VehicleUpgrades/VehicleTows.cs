@@ -125,6 +125,39 @@ public static class VehicleTows
     /// <summary>True while this very tow is on (it may have been released a moment ago, in the same frame).</summary>
     public static bool IsOn(Tow tow) => byTowed.TryGetValue(tow.TowedId, out Tow current) && current == tow;
 
+    /// <summary>
+    /// True when <paramref name="self" /> and what it bumped into (<paramref name="collision" />) are the tower and the vehicle of one tow, on this client or another's: the two do not damage each other
+    /// (<c>DealDamageOnImpact_OnCollisionEnter_Patch</c>). The cable pulls the towed vehicle up behind the tower, and a vehicle 50 m behind the helm of a Cyclops is moved by the cable while the game keeps it still:
+    /// a bump between the two is the cable's doing, not the pilot's. Everything else still hurts both (creatures, crush depth, the terrain, other vehicles).
+    /// </summary>
+    public static bool AreTowPartners(GameObject self, Collision collision)
+    {
+        if (byTowed.Count == 0 || !self || collision == null)
+        {
+            return false;
+        }
+        GameObject other = collision.rigidbody ? collision.rigidbody.gameObject : collision.gameObject;
+        if (!other || !TryGetVehicleOrCyclopsId(self, out NitroxId selfId) || !TryGetVehicleOrCyclopsId(other, out NitroxId otherId))
+        {
+            return false;
+        }
+        return (byTowed.TryGetValue(selfId, out Tow towOfSelf) && towOfSelf.TowerId.Equals(otherId)) ||
+               (byTowed.TryGetValue(otherId, out Tow towOfOther) && towOfOther.TowerId.Equals(selfId));
+    }
+
+    /// <summary>The id of the Seamoth, Prawn Suit or Cyclops that <paramref name="part" /> belongs to (a collider may sit on a child of the hull).</summary>
+    private static bool TryGetVehicleOrCyclopsId(GameObject part, out NitroxId id)
+    {
+        id = null;
+        Vehicle vehicle = part.GetComponentInParent<Vehicle>();
+        if (vehicle)
+        {
+            return vehicle.TryGetNitroxId(out id);
+        }
+        SubRoot subRoot = part.GetComponentInParent<SubRoot>();
+        return subRoot && subRoot.isCyclops && subRoot.TryGetNitroxId(out id);
+    }
+
     /// <summary>True while this vehicle (or Cyclops) is the tower of a tow this client pulls.</summary>
     public static bool IsLocalTower(Component tower)
     {
@@ -145,6 +178,19 @@ public static class VehicleTows
             return null;
         }
         return towed.GetName();
+    }
+
+    /// <summary>The health of the vehicle the Seamoth or Cyclops tows, in whole percent of its full hull (for the hover text of the Cyclops' tow button); false when it tows nothing.</summary>
+    public static bool TryGetTowedHealthPercent(Component tower, out int percent)
+    {
+        percent = 0;
+        if (!tower.TryGetNitroxId(out NitroxId id) || !towedByTower.TryGetValue(id, out NitroxId towedId) || !NitroxEntity.TryGetComponentFrom(towedId, out Vehicle towed) || !towed || !towed.liveMixin ||
+            towed.liveMixin.maxHealth <= 0f)
+        {
+            return false;
+        }
+        percent = TowDamageWatch.Percent(towed.liveMixin.health, towed.liveMixin.maxHealth);
+        return true;
     }
 
     public static bool HasCyclopsHook(SubRoot cyclops)

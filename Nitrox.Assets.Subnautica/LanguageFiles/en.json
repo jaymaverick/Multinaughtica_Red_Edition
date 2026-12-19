@@ -173,6 +173,7 @@
     "Nitrox_PowerShareUnavailable": "Power share: not available on this server",
     "Nitrox_TowHoverReady": "Tow hook: ready",
     "Nitrox_TowHoverTowing": "Tow hook: towing {0}",
+    "Nitrox_TowHoverTowingHealth": "Tow hook: towing {0}, hull {1}%",
     "Nitrox_TowHintHook": "Click to hook the nearest vehicle",
     "Nitrox_TowHintLetGo": "Click to let go",
     "Nitrox_EmergencyPowerFrom": "Emergency power from docked {0}",

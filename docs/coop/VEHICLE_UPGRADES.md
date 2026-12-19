@@ -139,6 +139,11 @@ Cyclops tows **one** Seamoth or Prawn Suit; the Cyclops does it **on top of the 
   ends by design; they press the button again, the tow is not handed over), when either vehicle docks or is destroyed, when the Seamoth's pilot gets out, when the cable is
   longer than the longest cable for more than a moment, when the hook is taken out of its module slot, when the server's vehicle upgrades are switched off and when the towing player leaves the game.
   An empty vehicle that is towed home and let go stays where it is.
+* **Bumps and damage.** The tower and the vehicle it tows do not damage each other when they bump (the cable pulls the towed vehicle up behind the tower, and a vehicle at the stern of a Cyclops is
+  moved by the cable while the game keeps it still, so a bump between the two is the cable's doing). Everything else still hurts the towed vehicle: creatures, crush depth, the terrain and other vehicles.
+  Nobody sits in a towed vehicle, so nobody hears its own alarm: instead every player **aboard the tower** (in the Cyclops, or piloting the towing Seamoth) gets a line on the screen and the Seamoth's hull
+  breach warning sound when the towed vehicle takes damage ("the towed MERMAID is taking damage!", then quiet for 20 seconds), and once each when its hull falls to 50 and to 25 percent (again only after a
+  repair lifts it above the mark). Pointing at the tow button of the Cyclops shows the towed vehicle's hull in percent. The rules are `TowDamageWatch`.
 * **Not saved.** A tow is never saved: after a server restart nothing is hooked.
 * **Rescue.** A stranded player can ride the rider bar of the rescuer's Seamoth while their own empty Seamoth is towed home.
 

@@ -2,6 +2,7 @@ using System.Reflection;
 using NitroxClient.GameLogic;
 using NitroxClient.GameLogic.VehicleUpgrades;
 using NitroxClient.MonoBehaviours;
+using NitroxClient.MonoBehaviours.Cyclops;
 using Nitrox.Model.DataStructures;
 
 namespace NitroxPatcher.Patches.Dynamic;
@@ -31,5 +32,11 @@ public sealed partial class Vehicle_OnPilotModeEnd_Patch : NitroxPatch, IDynamic
     public static void Postfix(Vehicle __instance)
     {
         VehicleAfterburners.End(__instance, AfterburnerState.EndReason.Exited);
+
+        // The local pilot got out of a vehicle docked in a Cyclops: the game climbs them up into the bay, the pawn that walks them through the Cyclops follows meanwhile (CyclopsPawn.FollowBody)
+        if (Player.main && Player.main.currentSub && Player.main.currentSub.isCyclops && Player.main.TryGetComponent(out CyclopsMotor cyclopsMotor) && cyclopsMotor.Pawn != null)
+        {
+            cyclopsMotor.Pawn.FollowBody(CyclopsPawn.VEHICLE_EXIT_FOLLOW_TIME, $"getting out of {__instance.GetType().Name}");
+        }
     }
 }

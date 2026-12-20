@@ -42,7 +42,10 @@ internal sealed class DefaultServerPacketProcessor(ILogger<DefaultServerPacketPr
         typeof(StasisSphereShot),
         typeof(StasisSphereHit),
         typeof(SeaTreaderChunkPickedUp),
-        typeof(ToggleLights)
+        typeof(ToggleLights),
+        // Sent many times a second while a Prawn Suit's arm is used: they drowned the server log (4600 lines in one session for the grappling arm)
+        typeof(GrapplingHookMovement),
+        typeof(ExosuitArmActionPacket)
     ];
 
     public async Task Process(AuthProcessorContext context, Packet packet)

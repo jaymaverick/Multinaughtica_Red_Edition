@@ -315,6 +315,12 @@ public class NitroxCyclops : MonoBehaviour
         CyclopsPawn pawn = AddPawnForPlayer(this.Resolve<ILocalNitroxPlayer>());
         cyclopsMotor.SetCyclops(this, subRoot, pawn);
         cyclopsMotor.ToggleCyclopsMotor(true);
+
+        // Getting out of a vehicle docked in this Cyclops: the game puts the player below the bay and climbs them up into it, the pawn must follow instead of holding them in the vehicle
+        if (Player.main.currentMountedVehicle)
+        {
+            pawn.FollowBody(CyclopsPawn.VEHICLE_EXIT_FOLLOW_TIME, $"getting out of {Player.main.currentMountedVehicle.GetType().Name}");
+        }
     }
 
     /// <summary>

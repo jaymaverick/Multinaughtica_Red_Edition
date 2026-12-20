@@ -103,22 +103,47 @@ public class CyclopsPawn
     }
 
     /// <summary>
-    ///     The pawn and the body are one frame apart at most (<see cref="MaintainPosition" /> puts the body on the pawn every frame): a local body this far (meters) from its pawn was put there by the
-    ///     game itself (getting out of a vehicle docked in the Cyclops, a warp), and the pawn goes to the body instead of pulling it back.
+    ///     Seconds after the local player gets out of a vehicle in the Cyclops during which the pawn follows the body (<see cref="FollowBody" />): getting out of a vehicle docked in the Cyclops
+    ///     puts the player below the bay and climbs them up into it, about 3 s.
     /// </summary>
-    private const float GAME_PLACED_DISTANCE = 1f;
+    public const float VEHICLE_EXIT_FOLLOW_TIME = 5f;
+
+    /// <summary>Until this <c>Time.time</c> the local pawn goes where the game puts the body instead of putting the body back on the pawn.</summary>
+    private float followBodyUntil = float.NegativeInfinity;
+    private string followReason = "";
+    private int followFrames;
+    private float followDistance;
+
+    /// <summary>
+    ///     The game moves the local body itself for a while (getting out of a vehicle docked in the Cyclops and climbing up into the bay): the pawn follows the body for <paramref name="seconds" />,
+    ///     otherwise <see cref="MaintainPosition" /> pulls the body back every frame and the player is stuck where they sat in the vehicle. Only this case: elsewhere (ladders, the hatch) the pawn leads as before.
+    /// </summary>
+    public void FollowBody(float seconds, string reason)
+    {
+        if (!isLocalPlayer)
+        {
+            return;
+        }
+        followBodyUntil = Time.time + seconds;
+        followReason = reason;
+        followFrames = 0;
+        followDistance = 0f;
+        SetReference();
+    }
 
     public void MaintainPosition()
     {
-        if (isLocalPlayer && RealObject.transform.parent == realCyclopsTransform)
+        if (isLocalPlayer && !float.IsNegativeInfinity(followBodyUntil))
         {
-            float apart = Vector3.Distance(RealObject.transform.localPosition, Handle.transform.localPosition);
-            if (apart > GAME_PLACED_DISTANCE)
+            if (Time.time < followBodyUntil && RealObject.transform.parent == realCyclopsTransform)
             {
-                Log.Info($"[PassengerHeight] {player.PlayerName} (own body): the game put the body {apart:F2} m from its pawn in the Cyclops (body hull-local {RealObject.transform.localPosition.ToString("F2")}, pawn {Handle.transform.localPosition.ToString("F2")}): the pawn is moved to the body");
+                followDistance += Vector3.Distance(RealObject.transform.localPosition, Handle.transform.localPosition);
+                followFrames++;
                 SetReference();
                 return;
             }
+            Log.Info($"[PassengerHeight] {player.PlayerName} (own body): the pawn followed the body for {VEHICLE_EXIT_FOLLOW_TIME:F0} s after {followReason} ({followFrames} frames, {followDistance:F2} m in all), it leads again from hull-local {Handle.transform.localPosition.ToString("F2")}");
+            followBodyUntil = float.NegativeInfinity;
         }
 
         RealObject.transform.localPosition = Handle.transform.localPosition;

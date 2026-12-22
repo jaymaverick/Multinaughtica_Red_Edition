@@ -136,6 +136,45 @@ public class CuteFishOwnersTest
         owners.FollowerOf(fish.Id).Should().BeNull();
     }
 
+    [TestMethod]
+    public void AFishThatNoGameShowsIsBroughtBack()
+    {
+        WorldEntity fish = CreateFish();
+        owners.EntityReleased(fish, releaser);
+        Player[] players = [buddy, releaser];
+
+        owners.TryFindMissing(fish, players, 0, out _, out _).Should().BeFalse();
+        owners.TryFindMissing(fish, players, 60000, out _, out _).Should().BeFalse("nobody is there");
+
+        buddy.AddCells([fish.AbsoluteEntityCell]);
+        releaser.AddCells([fish.AbsoluteEntityCell]);
+        owners.TryFindMissing(fish, players, 60000, out _, out _).Should().BeFalse("they only just came");
+        owners.PositionReceived(fish, 69000);
+        owners.TryFindMissing(fish, players, 70000, out _, out _).Should().BeFalse("its position came");
+        owners.TryFindMissing(fish, players, 79000, out _, out _).Should().BeFalse();
+
+        owners.TryFindMissing(fish, players, 80000, out List<Player> viewers, out SimulatedEntity? simulation).Should().BeTrue();
+        viewers.Should().BeEquivalentTo(players);
+        simulation!.SessionId.Should().Be(releaser.SessionId, "the owner is there");
+        locks.GetPlayerForLock(fish.Id).Should().Be(releaser);
+
+        owners.TryFindMissing(fish, players, 81000, out _, out _).Should().BeFalse("it was just sent");
+        owners.TryFindMissing(fish, players, 90000, out _, out _).Should().BeTrue();
+        owners.TryFindMissing(fish, players, 100000, out _, out _).Should().BeTrue();
+        owners.TryFindMissing(fish, players, 110000, out _, out _).Should().BeFalse("it does not help");
+    }
+
+    [TestMethod]
+    public void EveryFishCanBeGivenToAnotherPlayer()
+    {
+        WorldEntity fish = CreateFish();
+        owners.EntityReleased(fish, releaser);
+
+        owners.GiveAllTo(buddy.Name).Should().Be(1);
+
+        owners.OwnerOf(fish.Id).Should().Be(buddy.Name);
+    }
+
     private static WorldEntity CreateFish(string techType = "Cutefish", NitroxId? parentId = null) =>
         new(new NitroxTransform(new NitroxVector3(10, -20, 30), NitroxQuaternion.Identity, NitroxVector3.One), 0, "classId", false, new NitroxId(), new NitroxTechType(techType), null, parentId, []);
 

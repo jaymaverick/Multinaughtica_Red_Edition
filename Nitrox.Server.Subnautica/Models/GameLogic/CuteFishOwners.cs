@@ -29,6 +29,15 @@ internal sealed class CuteFishOwnerData
 internal sealed class CuteFishOwners(SimulationOwnershipData simulationOwnershipData, IPacketSender packetSender, ILogger<CuteFishOwners> logger)
 {
     private const string LOG_TAG = "[Cuddlefish]";
+
+    /// <summary>
+    ///     The game of the player who simulates a fish sends its position four times a second. When none came for this long (ms) although a player has its place loaded, no game has the fish.
+    /// </summary>
+    private const long MISSING_AFTER_MS = 10000;
+
+    /// <summary>After this many times without a position the fish is left alone until one comes: respawning it is no help then.</summary>
+    private const int MAX_BRING_BACKS = 3;
+
     private static readonly NitroxTechType cuteFishTechType = new("Cutefish");
 
     private readonly SimulationOwnershipData simulationOwnershipData = simulationOwnershipData;
@@ -37,6 +46,7 @@ internal sealed class CuteFishOwners(SimulationOwnershipData simulationOwnership
     private readonly Lock gate = new();
     private readonly Dictionary<NitroxId, string> ownerByFish = [];
     private readonly Dictionary<NitroxId, string> followerByFish = [];
+    private readonly Dictionary<NitroxId, Silence> silenceByFish = [];
 
     public static bool IsCuteFish(Entity entity) => cuteFishTechType.Equals(entity.TechType);
 
@@ -114,6 +124,96 @@ internal sealed class CuteFishOwners(SimulationOwnershipData simulationOwnership
         }
     }
 
+    /// <summary>Makes a player the owner of every fish that has one. A fish that another player controls goes to them with its next position, if they have it loaded.</summary>
+    /// <returns>The number of fish.</returns>
+    public int GiveAllTo(string playerName)
+    {
+        lock (gate)
+        {
+            foreach (NitroxId fishId in ownerByFish.Keys.ToList())
+            {
+                logger.ZLogInformation($"{LOG_TAG} {fishId} was owned by {ownerByFish[fishId]}, {playerName} is its owner now");
+                ownerByFish[fishId] = playerName;
+            }
+            return ownerByFish.Count;
+        }
+    }
+
+    public List<NitroxId> OwnedFish()
+    {
+        lock (gate)
+        {
+            return ownerByFish.Keys.ToList();
+        }
+    }
+
+    /// <summary>The game of the player who simulates the entity has it.</summary>
+    public void PositionReceived(WorldEntity entity, long now)
+    {
+        if (!IsCuteFish(entity))
+        {
+            return;
+        }
+        lock (gate)
+        {
+            silenceByFish.Remove(entity.Id);
+        }
+    }
+
+    /// <summary>
+    ///     Finds out whether a fish is missing: at least one player has its place loaded, but its position did not come for <see cref="MISSING_AFTER_MS" />. A client can unload its copy without anybody noticing,
+    ///     and the server would only send the fish again once the place is loaded anew. The simulation goes to a player who is there, to the owner if possible.
+    /// </summary>
+    /// <param name="viewers">The players who have to get the fish again.</param>
+    /// <param name="simulation">Who simulates it now, to broadcast.</param>
+    public bool TryFindMissing(WorldEntity fish, IEnumerable<Player> connectedPlayers, long now, out List<Player> viewers, [NotNullWhen(true)] out SimulatedEntity? simulation)
+    {
+        viewers = [];
+        simulation = null;
+        if (fish is not GlobalRootEntity && fish.ParentId == null)
+        {
+            viewers = connectedPlayers.Where(player => player.HasCellLoaded(fish.AbsoluteEntityCell)).ToList();
+        }
+        string? ownerName;
+        lock (gate)
+        {
+            if (viewers.Count == 0)
+            {
+                silenceByFish.Remove(fish.Id);
+                return false;
+            }
+            if (!silenceByFish.TryGetValue(fish.Id, out Silence silence))
+            {
+                silenceByFish[fish.Id] = new Silence(now, 0);
+                return false;
+            }
+            if (silence.BringBacks >= MAX_BRING_BACKS || now - silence.Since < MISSING_AFTER_MS)
+            {
+                return false;
+            }
+            silenceByFish[fish.Id] = new Silence(now, silence.BringBacks + 1);
+            ownerName = ownerByFish.GetValueOrDefault(fish.Id);
+        }
+
+        Player? holder = simulationOwnershipData.GetPlayerForLock(fish.Id);
+        if (holder == null || !viewers.Contains(holder))
+        {
+            if (holder != null)
+            {
+                simulationOwnershipData.RevokeIfOwner(fish.Id, holder);
+                holder.OutOfCellVisibleEntities.Remove(fish.Id);
+            }
+            holder = viewers.FirstOrDefault(player => player.Name == ownerName) ?? viewers[0];
+            if (!simulationOwnershipData.TryToAcquire(fish.Id, holder, SimulationLockType.TRANSIENT))
+            {
+                return false;
+            }
+        }
+        logger.ZLogWarning($"{LOG_TAG} {fish.Id} was missing in every game although {string.Join(" and ", viewers.Select(player => player.Name))} should see it: brought back at {fish.Transform.Position} (cell level {fish.Level}), controlled by {holder.Name}");
+        simulation = new SimulatedEntity(fish.Id, holder.SessionId, true, SimulationLockType.TRANSIENT);
+        return true;
+    }
+
     /// <summary>
     ///     Called with the positions that the simulating player sends. Hands the simulation of a Cuddlefish back to its owner when they are online and have it loaded. A fish without an owner (released before
     ///     owners were kept) gets the player who simulates it.
@@ -177,6 +277,7 @@ internal sealed class CuteFishOwners(SimulationOwnershipData simulationOwnership
         {
             ownerByFish.Clear();
             followerByFish.Clear();
+            silenceByFish.Clear();
             foreach (CuteFishOwnerData data in saved ?? [])
             {
                 if (data?.FishId == null || string.IsNullOrEmpty(data.PlayerName))
@@ -193,11 +294,15 @@ internal sealed class CuteFishOwners(SimulationOwnershipData simulationOwnership
                 {
                     followerByFish[data.FishId] = data.Follower;
                 }
-                string place = fish is WorldEntity worldEntity ? $"at {worldEntity.Transform.Position}" : "in an inventory";
+                string place = fish is WorldEntity worldEntity ? $"at {worldEntity.Transform.Position} (cell level {worldEntity.Level})" : "in an inventory";
                 logger.ZLogInformation($"{LOG_TAG} {data.FishId} of {data.PlayerName} is {place}, {(string.IsNullOrEmpty(data.Follower) ? "follows nobody" : $"follows {data.Follower}")}");
             }
         }
     }
+
+    /// <param name="Since">Since when (<see cref="Environment.TickCount64" />) a player should see the fish but no position came.</param>
+    /// <param name="BringBacks">How often it was sent again since then.</param>
+    private readonly record struct Silence(long Since, int BringBacks);
 
     private void SetOwner(NitroxId fishId, string playerName)
     {

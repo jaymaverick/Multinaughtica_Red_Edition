@@ -1,4 +1,5 @@
 using Nitrox.Model.DataStructures;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Abstract;
 using NitroxClient.GameLogic;
@@ -20,10 +21,32 @@ public class CuteFishFollowSync : MonoBehaviour
     private string appliedFollower;
     private bool wasFollowing;
 
+    /// <summary>The cell level the fish has when it follows nobody, the one the server knows it by.</summary>
+    private LargeWorldEntity.CellLevel homeLevel;
+    /// <summary>The fish does not follow any more but is still kept loaded: see <see cref="ReturnToCell" />.</summary>
+    private bool returnToCell;
+
     private void Awake()
     {
         cuteFish = GetComponent<CuteFish>();
         waterParkCreature = GetComponent<WaterParkCreature>();
+        LargeWorldEntity largeWorldEntity = cuteFish.largeWorldEntity;
+        if (largeWorldEntity)
+        {
+            homeLevel = largeWorldEntity.cellLevel <= LargeWorldEntity.CellLevel.VeryFar ? largeWorldEntity.cellLevel : largeWorldEntity.initialCellLevel;
+        }
+    }
+
+    /// <summary>
+    /// Ends the following without a command of the player, wherever the fish is. Only the bare value is set: the property may put the fish back into a cell, and one that is not loaded here takes the fish with it.
+    /// </summary>
+    public static void StopFollowing(CuteFish cuteFish)
+    {
+        if (cuteFish.followingPlayer)
+        {
+            cuteFish._followingPlayer = false;
+            cuteFish.gameObject.EnsureComponent<CuteFishFollowSync>().returnToCell = true;
+        }
     }
 
     private void Update()
@@ -33,10 +56,11 @@ public class CuteFishFollowSync : MonoBehaviour
             applied = false;
             if (wasFollowing)
             {
-                // Another player controls it now (SimulationOwnership made it follow nobody here): it is loaded and unloaded like every fish again
+                // Another player controls it now (SimulationOwnership made it follow nobody here)
                 wasFollowing = false;
-                KeepLoaded(false);
+                returnToCell = true;
             }
+            ReturnToCell();
             return;
         }
 
@@ -47,14 +71,18 @@ public class CuteFishFollowSync : MonoBehaviour
             applied = true;
             appliedFollower = follower;
             // Unknown: the fish was just released and does what the game told it
-            if (known && cuteFish.followingPlayer != (follower == localPlayer))
+            if (known && follower == localPlayer)
             {
-                cuteFish.followingPlayer = follower == localPlayer;
+                cuteFish.followingPlayer = true;
+            }
+            else if (known)
+            {
+                StopFollowing(cuteFish);
             }
             wasFollowing = cuteFish.followingPlayer;
-            KeepLoaded(wasFollowing);
             if (wasFollowing)
             {
+                KeepLoaded();
                 // Also when the server knows: it leaves us in control of a fish that follows us wherever we go
                 Report(id, localPlayer);
             }
@@ -64,9 +92,17 @@ public class CuteFishFollowSync : MonoBehaviour
         if (cuteFish.followingPlayer != wasFollowing)
         {
             wasFollowing = cuteFish.followingPlayer;
-            KeepLoaded(wasFollowing);
+            if (wasFollowing)
+            {
+                KeepLoaded();
+            }
+            else
+            {
+                returnToCell = true;
+            }
             Report(id, wasFollowing ? localPlayer : string.Empty);
         }
+        ReturnToCell();
     }
 
     private void Report(NitroxId id, string follower)
@@ -80,16 +116,37 @@ public class CuteFishFollowSync : MonoBehaviour
     /// <summary>
     /// A fish that follows must not be unloaded with the place it was in when we outrun it: it would be left behind instead of catching up.
     /// </summary>
-    private void KeepLoaded(bool following)
+    private void KeepLoaded()
+    {
+        returnToCell = false;
+        MoveToLevel(LargeWorldEntity.CellLevel.Global);
+    }
+
+    /// <summary>
+    /// A fish that follows nobody any more is loaded and unloaded with its place again. Only once that place is loaded: a fish that is put into a cell that is not is gone from this game, and nobody is told.
+    /// </summary>
+    private void ReturnToCell()
     {
         LargeWorldEntity largeWorldEntity = cuteFish.largeWorldEntity;
-        if (!largeWorldEntity || !LargeWorldStreamer.main || LargeWorldStreamer.main.cellManager == null)
+        if (!returnToCell || !largeWorldEntity || (waterParkCreature && waterParkCreature.currentWaterPark) || !IsCellLoaded(homeLevel) || !IsCellLoaded(largeWorldEntity.initialCellLevel))
         {
             return;
         }
 
-        LargeWorldEntity.CellLevel level = following ? LargeWorldEntity.CellLevel.Global : largeWorldEntity.initialCellLevel;
-        if (largeWorldEntity.cellLevel != level)
+        returnToCell = false;
+        cuteFish.followingPlayer = false;
+        MoveToLevel(homeLevel);
+    }
+
+    private bool IsCellLoaded(LargeWorldEntity.CellLevel level)
+    {
+        return level > LargeWorldEntity.CellLevel.VeryFar || this.Resolve<GameLogic.Terrain>().IsCellListedAsLoaded(new AbsoluteEntityCell(transform.position.ToDto(), (int)level));
+    }
+
+    private void MoveToLevel(LargeWorldEntity.CellLevel level)
+    {
+        LargeWorldEntity largeWorldEntity = cuteFish.largeWorldEntity;
+        if (largeWorldEntity && largeWorldEntity.cellLevel != level && LargeWorldStreamer.main && LargeWorldStreamer.main.cellManager != null)
         {
             largeWorldEntity.cellLevel = level;
             LargeWorldStreamer.main.cellManager.RegisterEntity(largeWorldEntity);

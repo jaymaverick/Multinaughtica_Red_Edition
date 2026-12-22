@@ -58,6 +58,14 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
                 await SendUpdateToVisiblePlayersAsync(context, new EntityMetadataUpdate(packet.Id, merged), entity, includeSender: !merged.HasSameStateAs(reportedLighting));
                 return;
             }
+            else if (packet.NewValue is BulkheadDoorMetadata reportedDoor && entity is BuildEntity buildEntity)
+            {
+                // The metadata of a base is its water: the door goes into the faces of the base, which a player who joins (or resyncs) builds it from
+                if (!BaseBulkheads.TrySetOpened(buildEntity.BaseData, reportedDoor, out string reason))
+                {
+                    logger.ZLogWarning($"The bulkhead door {reportedDoor.Face} of base {packet.Id} was passed on but not stored: {reason}");
+                }
+            }
             else if (packet.NewValue is ScoutDroneMetadata)
             {
                 // A Scout Drone is no entity any more (MRE 1.9.0.9: it is a local copy that lives for one flight); a report of the old item is not taken or passed on
@@ -126,6 +134,9 @@ internal sealed class EntityMetadataUpdateProcessor(PlayerManager playerManager,
 
             // The water of a base belongs to the base: an update that arrives after the base was replaced by its ghost (same id) must not end up on the ghost
             BaseFloodMetadata => IsBaseEntity(entity),
+
+            // A base has many doors: an update that does not say which one is of no use to anybody
+            BulkheadDoorMetadata { Face: null } => !IsBaseEntity(entity),
 
             // Allow metadata updates from any player by default
             _ => true

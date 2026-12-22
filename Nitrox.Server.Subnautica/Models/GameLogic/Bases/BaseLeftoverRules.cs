@@ -130,6 +130,35 @@ public sealed class BaseCellGrid
     }
 
     /// <summary>
+    ///     Same encoding as <c>BaseSerializationHelper.CompressBytes</c> of the client, see <see cref="Decompress" />.
+    /// </summary>
+    public static byte[] Compress(byte[] values)
+    {
+        using MemoryStream output = new();
+        using (DeflateStream stream = new(output, CompressionLevel.Optimal))
+        using (BinaryWriter writer = new(stream))
+        {
+            ushort zeroCounter = 0;
+            foreach (byte value in values)
+            {
+                if (value == 0 && zeroCounter != ushort.MaxValue)
+                {
+                    zeroCounter++;
+                    continue;
+                }
+                writer.Write(zeroCounter);
+                writer.Write(value);
+                zeroCounter = 0;
+            }
+            if (zeroCounter != 0)
+            {
+                writer.Write(zeroCounter);
+            }
+        }
+        return output.ToArray();
+    }
+
+    /// <summary>
     ///     Undoes <c>BaseSerializationHelper.CompressBytes</c> of the client: Deflate, then alternating runs of zeros (a 16 bit count) and single values.
     /// </summary>
     public static byte[] Decompress(byte[] compressed, int size)

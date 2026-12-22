@@ -21,6 +21,7 @@ public class Items
     private readonly Entities entities;
     public static GameObject? PickingUpObject { get; private set; }
     private readonly EntityMetadataManager entityMetadataManager;
+    private readonly CuteFishFollowers cuteFishFollowers;
 
     /// <summary>
     /// Whether or not <see cref="Inventory.Pickup"/> or a similar method is running (if greater than 0).
@@ -29,8 +30,9 @@ public class Items
 
     public int PickingUpCount;
 
-    public Items(IPacketSender packetSender, Entities entities, EntityMetadataManager entityMetadataManager)
+    public Items(IPacketSender packetSender, Entities entities, EntityMetadataManager entityMetadataManager, CuteFishFollowers cuteFishFollowers)
     {
+        this.cuteFishFollowers = cuteFishFollowers;
         this.packetSender = packetSender;
         this.entities = entities;
         this.entityMetadataManager = entityMetadataManager;
@@ -115,6 +117,14 @@ public class Items
         }
         string classId = prefabIdentifier.ClassId;
         int level = gameObject.TryGetComponent(out LargeWorldEntity largeWorldEntity) ? (int)largeWorldEntity.cellLevel : 0;
+
+        if (gameObject.TryGetComponent(out CuteFish _))
+        {
+            // It may follow the player from the start, which can put it at the global level on this client: for the server it is in a cell like every fish
+            level = largeWorldEntity ? (int)largeWorldEntity.initialCellLevel : level;
+            // What it was told before it was picked up is over
+            cuteFishFollowers.Forget(id);
+        }
 
         WorldEntity droppedItem;
         List<Entity> childrenEntities = GetPrefabChildren(gameObject, id, entityMetadataManager).ToList();

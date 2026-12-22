@@ -9,7 +9,7 @@ using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class EntityTransformUpdatesProcessor(PlayerManager playerManager, WorldEntityManager worldEntityManager, SimulationOwnershipData simulationOwnershipData, EntitySimulation entitySimulation, ILogger<EntityTransformUpdatesProcessor> logger) : IAuthPacketProcessor<EntityTransformUpdates>
+internal sealed class EntityTransformUpdatesProcessor(PlayerManager playerManager, WorldEntityManager worldEntityManager, SimulationOwnershipData simulationOwnershipData, EntitySimulation entitySimulation, CuteFishOwners cuteFishOwners, ILogger<EntityTransformUpdatesProcessor> logger) : IAuthPacketProcessor<EntityTransformUpdates>
 {
     /// <summary>
     ///     How long after a creature left a cell the players who had that cell loaded keep receiving its position.
@@ -17,6 +17,7 @@ internal sealed class EntityTransformUpdatesProcessor(PlayerManager playerManage
     private const long LEFT_CELL_FORWARD_MS = 3000;
 
     private readonly EntitySimulation entitySimulation = entitySimulation;
+    private readonly CuteFishOwners cuteFishOwners = cuteFishOwners;
     private readonly ILogger<EntityTransformUpdatesProcessor> logger = logger;
     private readonly PlayerManager playerManager = playerManager;
     private readonly SimulationOwnershipData simulationOwnershipData = simulationOwnershipData;
@@ -82,7 +83,8 @@ internal sealed class EntityTransformUpdatesProcessor(PlayerManager playerManage
                 }
             }
 
-            if (entitySimulation.TryRebalanceCreatureLock(worldEntity, sendingPlayer, out SimulatedEntity? ownershipChange))
+            if (cuteFishOwners.TryReturnToOwner(worldEntity, sendingPlayer, playerManager.ConnectedPlayers(), out SimulatedEntity? ownershipChange) ||
+                entitySimulation.TryRebalanceCreatureLock(worldEntity, sendingPlayer, out ownershipChange))
             {
                 ownershipChanges.Add(ownershipChange);
             }

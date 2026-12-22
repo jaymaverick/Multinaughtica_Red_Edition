@@ -181,6 +181,7 @@ internal static partial class ServiceCollectionExtensions
                     .AddSingleton<VehicleTowRegistry>()
                     .AddSingleton<CyclopsNavRegistry>()
                     .AddSingleton<PathfinderDiscRegistry>()
+                    .AddSingleton<CuteFishOwners>()
                     .AddSingleton<SeamothRiderArbiter>()
                     .AddSingleton<CyclopsGunnerArbiter>()
                     .AddSingleton<CyclopsEngineerArbiter>()

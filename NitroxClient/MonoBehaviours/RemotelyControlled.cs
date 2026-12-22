@@ -22,6 +22,11 @@ public class RemotelyControlled : MonoBehaviour
     /// </summary>
     public float LastUpdateTime { get; private set; } = float.NegativeInfinity;
 
+    /// <summary>
+    /// The copy stays where it is and ignores the positions of the simulating player (see <see cref="CuteFishPlayHold" />).
+    /// </summary>
+    public bool Held { get; set; }
+
     private readonly SmoothVector smoothPosition = new SmoothVector();
     private readonly SmoothRotation smoothRotation = new SmoothRotation();
 
@@ -38,7 +43,7 @@ public class RemotelyControlled : MonoBehaviour
 
     public void Update()
     {
-        if (correctionTimeLeft <= 0f)
+        if (Held || correctionTimeLeft <= 0f)
         {
             return;
         }
@@ -68,6 +73,10 @@ public class RemotelyControlled : MonoBehaviour
     public void UpdateOrientation(Vector3 position, Quaternion rotation)
     {
         LastUpdateTime = Time.time;
+        if (Held)
+        {
+            return;
+        }
         TeleportIfTooFar(position, rotation);
 
         if (swimBehaviour)
@@ -87,6 +96,10 @@ public class RemotelyControlled : MonoBehaviour
     public void UpdateKnownSplineUser(Vector3 currentPosition, Quaternion currentRotation, Vector3 destination, Vector3 destinationDirection, float velocity)
     {
         LastUpdateTime = Time.time;
+        if (Held)
+        {
+            return;
+        }
         CorrectPosition(currentPosition, currentRotation);
 
         if (swimBehaviour)

@@ -248,6 +248,7 @@ internal sealed partial class PlayerManager(SessionManager sessionManager, BanSe
 
         // reconnecting players need to have their cell visibility refreshed
         player.ClearVisibleCells();
+        player.OutOfCellVisibleEntities.Clear();
 
         reservations.Remove(sessionId);
 

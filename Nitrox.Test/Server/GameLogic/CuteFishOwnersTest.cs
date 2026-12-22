@@ -6,6 +6,8 @@ using Nitrox.Model.DataStructures.GameLogic;
 using Nitrox.Model.DataStructures.Unity;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic;
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities;
+using Nitrox.Server.Subnautica.Models.Packets.Core;
+using NSubstitute;
 
 namespace Nitrox.Server.Subnautica.Models.GameLogic;
 
@@ -18,7 +20,7 @@ public class CuteFishOwnersTest
     private CuteFishOwners owners = null!;
 
     [TestInitialize]
-    public void Init() => owners = new CuteFishOwners(locks, NullLogger<CuteFishOwners>.Instance);
+    public void Init() => owners = new CuteFishOwners(locks, Substitute.For<IPacketSender>(), NullLogger<CuteFishOwners>.Instance);
 
     [TestMethod]
     public void TheReleaserGetsTheFishBackWhenTheyHaveItLoaded()
@@ -93,14 +95,84 @@ public class CuteFishOwnersTest
         WorldEntity gone = CreateFish();
         owners.EntityReleased(fish, releaser);
         owners.EntityReleased(gone, buddy);
+        locks.TryToAcquire(fish.Id, releaser, SimulationLockType.TRANSIENT);
+        owners.TrySetFollow(fish, releaser, true, out _).Should().BeTrue();
 
-        CuteFishOwners loaded = new(locks, NullLogger<CuteFishOwners>.Instance);
-        loaded.Load(owners.ToSaveData(), id => id.Equals(fish.Id));
+        CuteFishOwners loaded = new(locks, Substitute.For<IPacketSender>(), NullLogger<CuteFishOwners>.Instance);
+        loaded.Load(owners.ToSaveData(), id => id.Equals(fish.Id) ? fish : null);
 
         loaded.OwnerOf(fish.Id).Should().Be(releaser.Name);
+        loaded.FollowerOf(fish.Id).Should().Be(releaser.Name);
         loaded.OwnerOf(gone.Id).Should().BeNull();
-        loaded.Load(null, _ => true);
+        loaded.Load(null, _ => fish);
         loaded.OwnerOf(fish.Id).Should().BeNull("a world of an older server has no owners");
+    }
+
+    [TestMethod]
+    public void AFishThatFollowsStaysWithItsPlayerOutsideTheLoadedCells()
+    {
+        WorldEntity fish = CreateFish();
+        owners.EntityReleased(fish, releaser);
+        locks.TryToAcquire(fish.Id, releaser, SimulationLockType.TRANSIENT);
+        releaser.CanSee(fish).Should().BeFalse();
+
+        owners.TrySetFollow(fish, releaser, true, out string follower).Should().BeTrue();
+        follower.Should().Be(releaser.Name);
+        releaser.CanSee(fish).Should().BeTrue("the server only takes a creature from a player who cannot see it");
+
+        owners.TrySetFollow(fish, releaser, false, out _).Should().BeTrue();
+        owners.FollowerOf(fish.Id).Should().BeEmpty();
+        releaser.CanSee(fish).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void OnlyThePlayerWhoControlsTheFishCanTellItToFollow()
+    {
+        WorldEntity fish = CreateFish();
+        locks.TryToAcquire(fish.Id, releaser, SimulationLockType.TRANSIENT);
+
+        owners.TrySetFollow(fish, buddy, true, out _).Should().BeFalse();
+
+        owners.FollowerOf(fish.Id).Should().BeNull();
+    }
+
+    [TestMethod]
+    public void AFishThatNoGameShowsIsBroughtBack()
+    {
+        WorldEntity fish = CreateFish();
+        owners.EntityReleased(fish, releaser);
+        Player[] players = [buddy, releaser];
+
+        owners.TryFindMissing(fish, players, 0, out _, out _).Should().BeFalse();
+        owners.TryFindMissing(fish, players, 60000, out _, out _).Should().BeFalse("nobody is there");
+
+        buddy.AddCells([fish.AbsoluteEntityCell]);
+        releaser.AddCells([fish.AbsoluteEntityCell]);
+        owners.TryFindMissing(fish, players, 60000, out _, out _).Should().BeFalse("they only just came");
+        owners.PositionReceived(fish, 69000);
+        owners.TryFindMissing(fish, players, 70000, out _, out _).Should().BeFalse("its position came");
+        owners.TryFindMissing(fish, players, 79000, out _, out _).Should().BeFalse();
+
+        owners.TryFindMissing(fish, players, 80000, out List<Player> viewers, out SimulatedEntity? simulation).Should().BeTrue();
+        viewers.Should().BeEquivalentTo(players);
+        simulation!.SessionId.Should().Be(releaser.SessionId, "the owner is there");
+        locks.GetPlayerForLock(fish.Id).Should().Be(releaser);
+
+        owners.TryFindMissing(fish, players, 81000, out _, out _).Should().BeFalse("it was just sent");
+        owners.TryFindMissing(fish, players, 90000, out _, out _).Should().BeTrue();
+        owners.TryFindMissing(fish, players, 100000, out _, out _).Should().BeTrue();
+        owners.TryFindMissing(fish, players, 110000, out _, out _).Should().BeFalse("it does not help");
+    }
+
+    [TestMethod]
+    public void EveryFishCanBeGivenToAnotherPlayer()
+    {
+        WorldEntity fish = CreateFish();
+        owners.EntityReleased(fish, releaser);
+
+        owners.GiveAllTo(buddy.Name).Should().Be(1);
+
+        owners.OwnerOf(fish.Id).Should().Be(buddy.Name);
     }
 
     private static WorldEntity CreateFish(string techType = "Cutefish", NitroxId? parentId = null) =>

@@ -182,6 +182,7 @@ internal static partial class ServiceCollectionExtensions
                     .AddSingleton<CyclopsNavRegistry>()
                     .AddSingleton<PathfinderDiscRegistry>()
                     .AddSingleton<CuteFishOwners>()
+                    .AddHostedService<CuteFishWatchService>()
                     .AddSingleton<SeamothRiderArbiter>()
                     .AddSingleton<CyclopsGunnerArbiter>()
                     .AddSingleton<CyclopsEngineerArbiter>()

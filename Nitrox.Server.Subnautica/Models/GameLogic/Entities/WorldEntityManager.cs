@@ -480,6 +480,10 @@ internal sealed class WorldEntityManager
 
         if (entity is WorldEntity worldEntity)
         {
+            if (CuteFishOwners.IsCuteFish(entity))
+            {
+                logger.ZLogInformation($"[Cuddlefish] {entityId} was destroyed at {worldEntity.Transform.Position} (it died or was removed)");
+            }
             StopTrackingEntity(worldEntity);
         }
         // The registry removed the children with their parent, they must also leave the cell index

@@ -83,6 +83,7 @@ internal sealed class EntityTransformUpdatesProcessor(PlayerManager playerManage
                 }
             }
 
+            cuteFishOwners.PositionReceived(worldEntity, Environment.TickCount64);
             if (cuteFishOwners.TryReturnToOwner(worldEntity, sendingPlayer, playerManager.ConnectedPlayers(), out SimulatedEntity? ownershipChange) ||
                 entitySimulation.TryRebalanceCreatureLock(worldEntity, sendingPlayer, out ownershipChange))
             {

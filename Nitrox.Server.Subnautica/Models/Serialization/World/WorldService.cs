@@ -408,7 +408,7 @@ internal class WorldService : IHostedService
             {
                 logger.ZLogInformation($"[Pathfinder] {discs} discs of {pWorldData.WorldData.PathfinderDiscs?.Count ?? 0} saved are out in the world");
             }
-            cuteFishOwners.Load(pWorldData.WorldData.CuteFishOwners, fishId => entityRegistry.TryGetEntityById(fishId, out Entity? _));
+            cuteFishOwners.Load(pWorldData.WorldData.CuteFishOwners, fishId => entityRegistry.TryGetEntityById(fishId, out Entity? fish) ? fish : null);
             // Pda
             pdaManager.PdaState = pWorldData.WorldData.GameData.PDAState;
             // Story progression

@@ -49,7 +49,7 @@ public class EntitySpawnedByClientModuleSlotTest
         WorldEntityManager worldEntityManager = new(packetSender, entityRegistry, null, null, Substitute.For<IProgressReporter>(), NullLogger<WorldEntityManager>.Instance);
         PlayerManager playerManager = new(null, null, Options.Create(new SubnauticaServerOptions()), NullLogger<PlayerManager>.Instance);
         EntitySimulation entitySimulation = new(packetSender, entityRegistry, worldEntityManager, simulationOwnershipData, playerManager, NullLogger<EntitySimulation>.Instance);
-        processor = new EntitySpawnedByClientProcessor(playerManager, entityRegistry, worldEntityManager, entitySimulation, new ModuleSlotArbiter(() => now), new CuteFishOwners(simulationOwnershipData, NullLogger<CuteFishOwners>.Instance), NullLogger<EntitySpawnedByClientProcessor>.Instance);
+        processor = new EntitySpawnedByClientProcessor(playerManager, entityRegistry, worldEntityManager, entitySimulation, new ModuleSlotArbiter(() => now), new CuteFishOwners(simulationOwnershipData, packetSender, NullLogger<CuteFishOwners>.Instance), NullLogger<EntitySpawnedByClientProcessor>.Instance);
 
         alice = CreatePlayer(1);
         bob = CreatePlayer(2);

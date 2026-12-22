@@ -137,7 +137,7 @@ namespace NitroxClient.GameLogic
                 // It follows nobody here any more: it would warp our copy to us, and follow us at once should we get it back
                 if (NitroxEntity.TryGetComponentFrom(simulatedEntity.Id, out CuteFish cuteFish))
                 {
-                    cuteFish.followingPlayer = false;
+                    CuteFishFollowSync.StopFollowing(cuteFish);
                 }
             }
 

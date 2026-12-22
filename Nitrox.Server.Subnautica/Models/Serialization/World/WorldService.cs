@@ -385,6 +385,7 @@ internal class WorldService : IHostedService
             await escapePodManager.AddKnownPodsAsync(entityRegistry.GetEntities<EscapePodEntity>());
             // Before the cells are indexed: it puts the Crashfish back into the cell they stand in
             NormalizeCrashHomes();
+            TurnSeamothLightsOff();
 
             // TODO: hacky code - see WorldEntityManager for more information.
             List<WorldEntity> worldEntities = entityRegistry.GetEntities<WorldEntity>();
@@ -513,6 +514,25 @@ internal class WorldService : IHostedService
         catch (Exception ex)
         {
             logger.ZLogWarning(ex, $"The check of the crash homes failed, the world is loaded as it is");
+        }
+    }
+
+    /// <summary>
+    ///     Every game starts with the lights of the Seamoths off (see <see cref="VehicleLightsRules" />).
+    /// </summary>
+    private void TurnSeamothLightsOff()
+    {
+        try
+        {
+            int turnedOff = VehicleLightsRules.TurnSeamothLightsOff(entityRegistry.GetAllEntities());
+            if (turnedOff > 0)
+            {
+                logger.ZLogInformation($"[VehicleLights] the lights of {turnedOff} Seamoths were on in the save: every game starts with them off");
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.ZLogWarning(ex, $"[VehicleLights] turning the Seamoth lights off failed, they stay as saved");
         }
     }
 

@@ -1,4 +1,5 @@
 using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
+using NitroxClient.GameLogic.Bases;
 using NitroxClient.GameLogic.Spawning.Metadata.Processor.Abstract;
 using UnityEngine;
 
@@ -8,17 +9,23 @@ public class BulkheadDoorMetadataProcessor : EntityMetadataProcessor<BulkheadDoo
 {
     public override void ProcessMetadata(GameObject gameObject, BulkheadDoorMetadata metadata)
     {
-        if (!gameObject.TryGetComponent(out BulkheadDoor bulkheadDoor))
+        if (gameObject.TryGetComponent(out Base @base))
         {
-            bulkheadDoor = gameObject.GetComponentInChildren<BulkheadDoor>();
+            // Without a face it is from an older save, which did not say which door of the base it meant
+            if (metadata.Face.HasValue && !BulkheadDoorSync.TryApply(@base, metadata.Face.Value, metadata.Opened))
+            {
+                Log.Warn($"[{nameof(BulkheadDoorMetadataProcessor)}] {gameObject.name} has no bulkhead door at {metadata.Face}");
+            }
+            return;
         }
 
+        BulkheadDoor bulkheadDoor = gameObject.GetComponentInChildren<BulkheadDoor>(true);
         if (!bulkheadDoor)
         {
             Log.Warn($"[{nameof(BulkheadDoorMetadataProcessor)}] No BulkheadDoor component found on {gameObject.name} or its children");
             return;
         }
 
-        bulkheadDoor.SetState(metadata.Opened);
+        BulkheadDoorSync.Apply(bulkheadDoor, metadata.Opened);
     }
 }

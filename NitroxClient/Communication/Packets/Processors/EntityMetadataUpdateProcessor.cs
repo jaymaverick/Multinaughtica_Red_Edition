@@ -1,5 +1,6 @@
 using Nitrox.Model.DataStructures;
 using Nitrox.Model.Helper;
+using Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.Metadata;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Packets.Processors.Core;
 using NitroxClient.GameLogic;
@@ -17,7 +18,8 @@ internal sealed class EntityMetadataUpdateProcessor(Entities entities, EntityMet
 
     public Task Process(ClientProcessorContext context, EntityMetadataUpdate update)
     {
-        if (entities.SpawningEntities)
+        // A bulkhead door is one part of a base, not its whole state: kept as the newer metadata of the base it would replace the water (and the other doors)
+        if (entities.SpawningEntities && update.NewValue is not BulkheadDoorMetadata { Face: not null })
         {
             entityMetadataManager.RegisterNewerMetadata(update.Id, update.NewValue);
         }

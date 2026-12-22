@@ -10,7 +10,7 @@ using Nitrox.Server.Subnautica.Models.Packets.Core;
 
 namespace Nitrox.Server.Subnautica.Models.Packets.Processors;
 
-internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager, EntityRegistry entityRegistry, WorldEntityManager worldEntityManager, EntitySimulation entitySimulation, ModuleSlotArbiter moduleSlotArbiter, ILogger<EntitySpawnedByClientProcessor> logger)
+internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager, EntityRegistry entityRegistry, WorldEntityManager worldEntityManager, EntitySimulation entitySimulation, ModuleSlotArbiter moduleSlotArbiter, CuteFishOwners cuteFishOwners, ILogger<EntitySpawnedByClientProcessor> logger)
     : IAuthPacketProcessor<EntitySpawnedByClient>
 {
     private readonly PlayerManager playerManager = playerManager;
@@ -18,6 +18,7 @@ internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager
     private readonly WorldEntityManager worldEntityManager = worldEntityManager;
     private readonly EntitySimulation entitySimulation = entitySimulation;
     private readonly ModuleSlotArbiter moduleSlotArbiter = moduleSlotArbiter;
+    private readonly CuteFishOwners cuteFishOwners = cuteFishOwners;
     private readonly ILogger<EntitySpawnedByClientProcessor> logger = logger;
 
     public async Task Process(AuthProcessorContext context, EntitySpawnedByClient packet)
@@ -60,6 +61,7 @@ internal sealed class EntitySpawnedByClientProcessor(PlayerManager playerManager
         // If the entity already exists in the registry, it is fine to update.  This is a normal case as the player
         // may have an item in their inventory (that the registry knows about) then wants to spawn it into the world.
         entityRegistry.AddOrUpdate(entity);
+        cuteFishOwners.EntityReleased(entity, context.Sender);
 
         SimulatedEntity simulatedEntity = null;
         if (entity is WorldEntity worldEntity)

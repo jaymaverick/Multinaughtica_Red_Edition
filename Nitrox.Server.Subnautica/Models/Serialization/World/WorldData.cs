@@ -21,6 +21,11 @@ internal class WorldData
     /// </summary>
     public List<PathfinderDiscData>? PathfinderDiscs { get; set; } = [];
 
+    /// <summary>
+    ///     Which player released which Cuddlefish. A world saved before this was kept has none; an older server ignores the property.
+    /// </summary>
+    public List<CuteFishOwnerData>? CuteFishOwners { get; set; } = [];
+
     public bool IsValid()
     {
         return ParsedBatchCells != null &&

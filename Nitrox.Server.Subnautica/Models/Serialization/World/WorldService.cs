@@ -30,6 +30,7 @@ internal class WorldService : IHostedService
     private readonly IOptions<SubnauticaServerOptions> options;
     private readonly PdaManager pdaManager;
     private readonly PathfinderDiscRegistry pathfinderDiscRegistry;
+    private readonly CuteFishOwners cuteFishOwners;
     private readonly PlayerManager playerManager;
 
     private readonly TaskCompletionSource<bool> hasFinishedLoadingTcs = new();
@@ -64,6 +65,7 @@ internal class WorldService : IHostedService
         PdaManager pdaManager,
         EscapePodManager escapePodManager,
         PathfinderDiscRegistry pathfinderDiscRegistry,
+        CuteFishOwners cuteFishOwners,
         SaveService saveService,
         IProgressReporter progressReporter,
         IOptions<ServerStartOptions> startOptions,
@@ -81,6 +83,7 @@ internal class WorldService : IHostedService
         this.pdaManager = pdaManager;
         this.escapePodManager = escapePodManager;
         this.pathfinderDiscRegistry = pathfinderDiscRegistry;
+        this.cuteFishOwners = cuteFishOwners;
         this.saveService = saveService;
         this.progressReporter = progressReporter;
         this.startOptions = startOptions;
@@ -115,7 +118,8 @@ internal class WorldService : IHostedService
                 ParsedBatchCells = batchEntitySpawner.SerializableParsedBatches,
                 GameData = GameData.From(pdaManager, storyManager.StoryGoalData, storyScheduler, storyManager, timeService),
                 RepairVersion = repairVersion,
-                PathfinderDiscs = pathfinderDiscRegistry.ToSaveData()
+                PathfinderDiscs = pathfinderDiscRegistry.ToSaveData(),
+                CuteFishOwners = cuteFishOwners.ToSaveData()
             },
             PlayerData = PlayerData.From(playerManager.GetAllPlayers()),
             GlobalRootData = GlobalRootData.From(worldEntityManager.GetPersistentGlobalRootEntities()),
@@ -403,6 +407,7 @@ internal class WorldService : IHostedService
             {
                 logger.ZLogInformation($"[Pathfinder] {discs} discs of {pWorldData.WorldData.PathfinderDiscs?.Count ?? 0} saved are out in the world");
             }
+            cuteFishOwners.Load(pWorldData.WorldData.CuteFishOwners, fishId => entityRegistry.TryGetEntityById(fishId, out Entity? _));
             // Pda
             pdaManager.PdaState = pWorldData.WorldData.GameData.PDAState;
             // Story progression

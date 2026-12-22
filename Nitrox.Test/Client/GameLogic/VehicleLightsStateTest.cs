@@ -47,6 +47,17 @@ public class VehicleLightsStateTest
     }
 
     [TestMethod]
+    public void LightsTurnedOnByPowerAreNeverSentEvenByTheHolder()
+    {
+        // 2026-12-22: the battery put into a docked Seamoth at spawn switched its lights on, and the player who held it sent that to everybody
+        NitroxId id = new();
+        VehicleLightsState.Remember(id, false);
+
+        VehicleLightsState.Decide(id, true, fromServer: false, holdsVehicle: true, byPowerOn: true).Should().Be(VehicleLightsState.LightsChange.PutBack);
+        VehicleLightsState.Decide(id, true, fromServer: false, holdsVehicle: false, byPowerOn: true).Should().Be(VehicleLightsState.LightsChange.PutBack);
+    }
+
+    [TestMethod]
     public void RememberTellsWhetherItIsNews()
     {
         NitroxId id = new();

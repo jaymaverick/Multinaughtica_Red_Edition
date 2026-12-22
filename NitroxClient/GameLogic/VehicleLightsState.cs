@@ -28,13 +28,17 @@ public static class VehicleLightsState
     ///     What a change of the lights on this client should do: be sent (this client holds the vehicle), be put back to what the server has (it does not, and the server's state is known), or
     ///     neither (the server's state is not known yet, or the change is the server's own).
     /// </summary>
-    public static LightsChange Decide(NitroxId id, bool lightsOn, bool fromServer, bool holdsVehicle)
+    /// <param name="byPowerOn">
+    ///     The game switched the lights on because the vehicle got power (its battery is put in when it spawns, ToggleLights.OnPoweredChanged). That is no switch of the pilot: it is never
+    ///     sent, even by the holder, and the lights go back to what the server has. 2026-12-22: a docked Seamoth came into every game with its lights on.
+    /// </param>
+    public static LightsChange Decide(NitroxId id, bool lightsOn, bool fromServer, bool holdsVehicle, bool byPowerOn = false)
     {
         if (fromServer)
         {
             return LightsChange.FromServer;
         }
-        if (holdsVehicle)
+        if (holdsVehicle && !byPowerOn)
         {
             return LightsChange.Send;
         }

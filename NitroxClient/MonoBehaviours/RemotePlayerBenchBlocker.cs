@@ -8,7 +8,14 @@ public class RemotePlayerBenchBlocker : MonoBehaviour, IConstructable
 {
     private readonly List<RemotePlayer> remoteSittingPlayer = [];
 
-    public void AddPlayerToBench(RemotePlayer remotePlayer) => remoteSittingPlayer.Add(remotePlayer);
+    public void AddPlayerToBench(RemotePlayer remotePlayer)
+    {
+        // Once per player: the seats of a wide bench share this blocker, and a player who moves to its other seat must not stay listed after he stands up
+        if (!remoteSittingPlayer.Contains(remotePlayer))
+        {
+            remoteSittingPlayer.Add(remotePlayer);
+        }
+    }
 
     public void RemovePlayerFromBench(RemotePlayer remotePlayer) => remoteSittingPlayer.Remove(remotePlayer);
 

@@ -142,11 +142,28 @@ public class LocalPlayer : ILocalNitroxPlayer
     public void BroadcastQuickSlotsBindingChanged(Optional<NitroxId>[] slotItemIds) => throttledPacketSender.SendThrottled(new PlayerQuickSlotsBindingChanged(slotItemIds), (packet) => 1);
 
     /// <summary>Whether the local player sits on a bench or chair: from the sit-down until he starts to stand up (a custom player model shows its version without gear then).</summary>
-    public bool IsSeated { get; private set; }
+    public bool IsSeated => SeatedBenchId != null;
 
-    public void BroadcastBenchChanged(NitroxId bench, BenchChanged.BenchChangeState changeState)
+    /// <summary>The seat (a chair, or one seat of a wide bench) the local player sits on, or null: a player sits on one seat at a time (Bench_OnHandClick_Patch).</summary>
+    public NitroxId SeatedBenchId { get; private set; }
+
+    /// <summary>The bench component of <see cref="SeatedBenchId" />, if this client still has it (a destroyed one tests as null: the seat is gone from under him).</summary>
+    public Bench SeatedBench { get; private set; }
+
+    public void BroadcastBenchChanged(NitroxId bench, BenchChanged.BenchChangeState changeState, Bench seat = null)
     {
-        IsSeated = changeState == BenchChanged.BenchChangeState.SITTING_DOWN;
+        if (changeState == BenchChanged.BenchChangeState.SITTING_DOWN)
+        {
+            SeatedBenchId = bench;
+            SeatedBench = seat;
+        }
+        else if (bench == SeatedBenchId)
+        {
+            // Only the seat he sits on: a late UNSET of an earlier seat does not stand him up from this one
+            SeatedBenchId = null;
+            SeatedBench = null;
+        }
+
         if (SessionId.HasValue)
         {
             packetSender.Send(new BenchChanged(SessionId.Value, bench, changeState));

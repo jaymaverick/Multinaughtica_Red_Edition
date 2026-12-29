@@ -105,6 +105,26 @@ public class CuteFishFollowSync : MonoBehaviour
         ReturnToCell();
     }
 
+    /// <summary>
+    /// The swimming after the player is done by a component of its own, which is switched on on every newly loaded fish whatever the fish was told: only a new command switches it off. So it is kept in line
+    /// with the command here, also on the copy of a fish that another player controls.
+    /// </summary>
+    private void LateUpdate()
+    {
+        CreatureFollowPlayer followBehaviour = cuteFish.creatureFollowPlayer;
+        if (!followBehaviour || (waterParkCreature && waterParkCreature.currentWaterPark) || !cuteFish.TryGetNitroxId(out NitroxId id))
+        {
+            return;
+        }
+
+        bool follows = cuteFish.followingPlayer && this.Resolve<SimulationOwnership>().HasAnyLockType(id);
+        if (followBehaviour.enabled != follows)
+        {
+            followBehaviour.enabled = follows;
+            Log.Info($"[Cuddlefish] {id} swam after the player: {!follows}, corrected to {follows}");
+        }
+    }
+
     private void Report(NitroxId id, string follower)
     {
         appliedFollower = follower;

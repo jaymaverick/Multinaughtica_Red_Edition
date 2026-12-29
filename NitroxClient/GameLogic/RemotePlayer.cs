@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Nitrox.Model.Core;
+using Nitrox.Model.DataStructures;
 using Nitrox.Model.DataStructures.GameLogic;
 using NitroxClient.GameLogic.HUD;
 using NitroxClient.GameLogic.PlayerLogic;
@@ -84,13 +85,27 @@ public class RemotePlayer : INitroxPlayer
     /// <summary>What he has equipped, as the last equipment update said (a custom model shows its version with gear only when this holds diving gear).</summary>
     public IReadOnlyList<TechType> WornEquipment => wornEquipment;
 
-    /// <summary>Seconds after the sit-down packet until the seated body is pinned: the sit-down cinematic has brought it onto the seat by then, on a slow connection too.</summary>
-    private const float SEAT_SETTLE_TIME = 2.5f;
+    /// <summary>The seat he sits on (a chair, or one seat of a wide bench), as his last bench packet said, or null; and the blocker that keeps its bench from being deconstructed meanwhile.</summary>
+    public NitroxId SeatBenchId { get; set; }
+    public RemotePlayerBenchBlocker SeatBlocker { get; set; }
 
-    /// <summary>A seated body farther than this (meters) from where the sitter's packets put him is still moved: it did not reach the seat.</summary>
-    private const float SEAT_PIN_RELEASE_DISTANCE = 0.3f;
+    // The seated body is held still (the movement packets are ignored) once the pose the sitter reports has stopped changing: his game keeps sending small movements that made the
+    // seated body jitter. A fixed delay pinned a body that was still on its way or still turning (a wonky pose on the wide bench); now it is held only where the reports have settled.
+    /// <summary>Not held before this many seconds after the sit-down.</summary>
+    private const float SEAT_MIN_TIME = 1f;
+    /// <summary>The reports have settled once they stayed this long within <see cref="SEAT_STILL_DISTANCE" /> and <see cref="SEAT_STILL_ANGLE" /> of each other.</summary>
+    private const float SEAT_STILL_TIME = 0.5f;
+    private const float SEAT_STILL_DISTANCE = 0.02f;
+    private const float SEAT_STILL_ANGLE = 2f;
+    /// <summary>A body farther than this (meters, degrees) from the settled report is moved until it is there: it is held only where the sitter really sits.</summary>
+    private const float SEAT_DRIFT_DISTANCE = 0.05f;
+    private const float SEAT_DRIFT_ANGLE = 5f;
 
     private float seatedSince;
+    private bool hasSeatAnchor;
+    private Vector3 seatAnchorPosition;
+    private Quaternion seatAnchorRotation;
+    private float seatStillSince;
 
     /// <summary>The last bench state put on this player's animator, and when (Time.time) it was put there: BenchChangedProcessor uses them to play a stand-up that arrived together with its UNSET.</summary>
     public BenchChanged.BenchChangeState BenchAnimationState { get; set; } = BenchChanged.BenchChangeState.UNSET;
@@ -231,7 +246,7 @@ public class RemotePlayer : INitroxPlayer
         }
 
         // A sitter is pinned to his seat once the sit-down has settled: the small movements his game keeps sending made the seated body jitter
-        if (IsPinnedToSeat(position, Body.transform.position))
+        if (IsPinnedToSeat(position, bodyRotation, Body.transform.position, Body.transform.rotation))
         {
             AnimationController.AimingRotation = aimingRotation;
             return;
@@ -282,7 +297,7 @@ public class RemotePlayer : INitroxPlayer
         }
 
         // A sitter on a bench in the Cyclops: pinned to the seat like in a base (UpdatePosition)
-        if (IsPinnedToSeat(localPosition, Pawn.Handle.transform.localPosition))
+        if (IsPinnedToSeat(localPosition, localRotation, Pawn.Handle.transform.localPosition, Pawn.Handle.transform.localRotation))
         {
             return;
         }
@@ -726,14 +741,38 @@ public class RemotePlayer : INitroxPlayer
     }
 
     /// <summary>
-    ///     True while a seated body is held where it is and the movement packets are ignored: from <see cref="SEAT_SETTLE_TIME" /> after the sit-down until he stands up, as long as the
-    ///     packets say he is where the body is (a body that is farther than <see cref="SEAT_PIN_RELEASE_DISTANCE" /> from them, one that did not reach the seat on a slow connection, is moved).
+    ///     True while a seated body is held where it is and the movement packets are ignored: from <see cref="SEAT_MIN_TIME" /> after the sit-down until he stands up, once the reported pose
+    ///     has settled (<see cref="SEAT_STILL_TIME" />) and as long as the body is within <see cref="SEAT_DRIFT_DISTANCE" /> and <see cref="SEAT_DRIFT_ANGLE" /> of it.
     /// </summary>
-    private bool IsPinnedToSeat(Vector3 reportedPosition, Vector3 bodyPosition)
+    private bool IsPinnedToSeat(Vector3 reportedPosition, Quaternion reportedRotation, Vector3 bodyPosition, Quaternion bodyRotation)
     {
-        return IsSeated &&
-               Time.time - seatedSince >= SEAT_SETTLE_TIME &&
-               (reportedPosition - bodyPosition).sqrMagnitude < SEAT_PIN_RELEASE_DISTANCE * SEAT_PIN_RELEASE_DISTANCE;
+        if (!IsSeated)
+        {
+            return false;
+        }
+
+        float now = Time.time;
+        if (!hasSeatAnchor ||
+            (reportedPosition - seatAnchorPosition).sqrMagnitude > SEAT_STILL_DISTANCE * SEAT_STILL_DISTANCE ||
+            Quaternion.Angle(reportedRotation, seatAnchorRotation) > SEAT_STILL_ANGLE)
+        {
+            hasSeatAnchor = true;
+            seatAnchorPosition = reportedPosition;
+            seatAnchorRotation = reportedRotation;
+            seatStillSince = now;
+        }
+
+        return now - seatedSince >= SEAT_MIN_TIME &&
+               now - seatStillSince >= SEAT_STILL_TIME &&
+               (reportedPosition - bodyPosition).sqrMagnitude <= SEAT_DRIFT_DISTANCE * SEAT_DRIFT_DISTANCE &&
+               Quaternion.Angle(reportedRotation, bodyRotation) <= SEAT_DRIFT_ANGLE;
+    }
+
+    /// <summary>He sat down on another seat without standing up first: the body is no longer held, it follows his packets to the new seat and is held again once he has settled there.</summary>
+    public void RestartSeat()
+    {
+        seatedSince = Time.time;
+        hasSeatAnchor = false;
     }
 
     /// <summary>Marks the player as sitting on a bench or chair (or not anymore): his diving gear is hidden while he sits, as in a bed.</summary>
@@ -745,7 +784,7 @@ public class RemotePlayer : INitroxPlayer
         }
 
         IsSeated = seated;
-        seatedSince = Time.time;
+        RestartSeat();
         UpdateEquipmentVisibility(wornEquipment);
         Log.Info($"[Chairs] {PlayerName} {(seated ? "sits, gear hidden" : $"stands up, gear shown: {(wornEquipment.Count == 0 ? "none worn" : string.Join(", ", wornEquipment))}")}");
     }

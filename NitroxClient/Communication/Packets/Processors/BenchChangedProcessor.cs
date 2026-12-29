@@ -1,4 +1,5 @@
 using System.Collections;
+using Nitrox.Model.DataStructures;
 using Nitrox.Model.Subnautica.Packets;
 using NitroxClient.Communication.Packets.Processors.Core;
 using NitroxClient.GameLogic;
@@ -23,13 +24,51 @@ internal sealed class BenchChangedProcessor(PlayerManager remotePlayerManager) :
             return Task.CompletedTask;
         }
 
+        NitroxId benchId = benchChanged.BenchId;
+        bool sittingDown = benchChanged.ChangeState == BenchChanged.BenchChangeState.SITTING_DOWN;
+        NitroxEntity.TryGetObjectFrom(benchId, out GameObject bench);
+        RemotePlayerBenchBlocker benchBlocker = bench ? FindBlocker(bench, benchId) : null;
+
+        if (!sittingDown && remotePlayer.SeatBenchId != null && remotePlayer.SeatBenchId != benchId)
+        {
+            // A stand-up from a seat he no longer sits on (he sits on another one now): that seat is free again, the body stays seated where it is
+            Log.Info($"[Chairs] {remotePlayer.PlayerName} {benchChanged.ChangeState} from {benchId}, but he sits on {remotePlayer.SeatBenchId}: only that seat is given back");
+            if (benchBlocker && benchBlocker != remotePlayer.SeatBlocker)
+            {
+                benchBlocker.RemovePlayerFromBench(remotePlayer);
+            }
+            return Task.CompletedTask;
+        }
+
+        if (sittingDown && remotePlayer.SeatBenchId != null && remotePlayer.SeatBenchId != benchId)
+        {
+            // Sat down on another seat without a stand-up from the first one: the first seat is free again, and the body goes to the new one
+            Log.Info($"[Chairs] {remotePlayer.PlayerName} sits on {benchId} while still on {remotePlayer.SeatBenchId}: moved to the new seat");
+            if (remotePlayer.SeatBlocker && remotePlayer.SeatBlocker != benchBlocker)
+            {
+                remotePlayer.SeatBlocker.RemovePlayerFromBench(remotePlayer);
+            }
+            remotePlayer.RestartSeat();
+        }
+
+        if (sittingDown)
+        {
+            remotePlayer.SeatBenchId = benchId;
+            remotePlayer.SeatBlocker = benchBlocker;
+        }
+        else if (benchChanged.ChangeState == BenchChanged.BenchChangeState.UNSET)
+        {
+            remotePlayer.SeatBenchId = null;
+            remotePlayer.SeatBlocker = null;
+        }
+
         // Gear is hidden while the player sits, and shown again (what he wears now) as soon as he starts to stand up, even if the bench itself can't be found here.
         // Not waiting for UNSET: the sitter sends it from a coroutine on the bench after the stand-up animation, which never runs if the bench is gone by then
-        remotePlayer.SetSeated(benchChanged.ChangeState == BenchChanged.BenchChangeState.SITTING_DOWN);
+        remotePlayer.SetSeated(sittingDown);
 
-        if (!NitroxEntity.TryGetObjectFrom(benchChanged.BenchId, out GameObject bench))
+        if (!bench)
         {
-            Log.Error($"Couldn't find GameObject for {benchChanged.BenchId}");
+            Log.Error($"Couldn't find GameObject for {benchId}");
             return Task.CompletedTask;
         }
 
@@ -43,18 +82,8 @@ internal sealed class BenchChangedProcessor(PlayerManager remotePlayerManager) :
             ApplyAnimation(remotePlayer, benchChanged.ChangeState);
         }
 
-        RemotePlayerBenchBlocker benchBlocker;
-        if (bench.GetComponent<Constructable>())
+        if (!benchBlocker)
         {
-            benchBlocker = bench.EnsureComponent<RemotePlayerBenchBlocker>();
-        }
-        else if (bench.transform.parent.GetComponent<Constructable>()) // For MultiplayerBenches
-        {
-            benchBlocker = bench.transform.parent.gameObject.EnsureComponent<RemotePlayerBenchBlocker>();
-        }
-        else
-        {
-            Log.Error($"Couldn't find Constructable component on {benchChanged.BenchId} or its parent");
             return Task.CompletedTask;
         }
 
@@ -68,6 +97,22 @@ internal sealed class BenchChangedProcessor(PlayerManager remotePlayerManager) :
                 break;
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>The blocker that keeps a bench with a sitter from being deconstructed: on the bench, or on the wide bench that a seat of it (MultiplayerBench) belongs to.</summary>
+    private static RemotePlayerBenchBlocker FindBlocker(GameObject bench, NitroxId benchId)
+    {
+        if (bench.GetComponent<Constructable>())
+        {
+            return bench.EnsureComponent<RemotePlayerBenchBlocker>();
+        }
+        if (bench.transform.parent && bench.transform.parent.GetComponent<Constructable>()) // For MultiplayerBenches
+        {
+            return bench.transform.parent.gameObject.EnsureComponent<RemotePlayerBenchBlocker>();
+        }
+
+        Log.Error($"Couldn't find Constructable component on {benchId} or its parent");
+        return null;
     }
 
     private static void ApplyAnimation(RemotePlayer remotePlayer, BenchChanged.BenchChangeState state)
